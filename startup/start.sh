@@ -1,10 +1,10 @@
 #!/bin/bash
 # Start the herover tmux session (layout in session.yml): the drive stack for
 # every robot in config/robots.yaml (cmd_vel bridge, pose_filter, gamepad), and
-# the octomap and /map of one of hero_sim's image maps.
+# the octomap and /map of the map set there (map: name, wall_height).
 #
-#   bash start.sh                               # DEFAULT_MAP below
-#   bash start.sh hard_maze_4x4                 # an image map from hero_sim's maps/
+#   bash start.sh                               # the map in config/robots.yaml
+#   bash start.sh hard_maze_4x4                 # another of hero_sim's image maps, this run only
 #   bash start.sh path/to/my_map.yaml           # any map .yaml (relative to where you run this)
 #   bash start.sh teleop:=false                 # name:=value goes to herover.launch.py, except
 #   bash start.sh random_4x4 wall_height:=0.5   # ... wall_height, the map's walls in m
@@ -16,11 +16,10 @@
 # them room first. Stop it with: tmux kill-session -t herover
 set -e
 
-# Edit to change your day-to-day defaults.
-DEFAULT_MAP=simple_maze_4x4
-DEFAULT_WALL_HEIGHT=0.1   # m, low enough to see the robots over the walls in RViz
+repo=$(dirname "$(dirname "$(readlink -f "$0")")")
+config=$repo/config/robots.yaml
 
-map='' wall_height=$DEFAULT_WALL_HEIGHT stack_args=()
+map='' wall_height='' stack_args=()
 for arg; do
     case "$arg" in
         wall_height:=*) wall_height=${arg#*:=} ;;
@@ -33,7 +32,52 @@ for arg; do
             map=$arg ;;
     esac
 done
-map=${map:-$DEFAULT_MAP}
+
+# The map: section of robots.yaml as two lines, name and wall_height (either
+# empty when not set). A path in name is made relative to robots.yaml's folder.
+map_config=$(python3 - "$config" <<'PY'
+import os
+import sys
+
+import yaml
+
+path = sys.argv[1]
+try:
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+except (OSError, yaml.YAMLError) as e:
+    sys.exit(f'[herover] ERROR: cannot read {path}: {e}')
+section = data.get('map') if isinstance(data, dict) else None
+if section is None:
+    section = {}
+if not isinstance(section, dict):
+    sys.exit(f'[herover] ERROR: {path}: map: must have name: and wall_height: under it')
+name = section.get('name') or ''
+if not isinstance(name, str):
+    sys.exit(f'[herover] ERROR: {path}: map: name: must be a map name or path, got {name!r}')
+if '/' in name:
+    name = os.path.join(os.path.dirname(path), name)
+height = section.get('wall_height')
+if height is None:
+    height = ''
+elif isinstance(height, bool) or not isinstance(height, (int, float)) or height <= 0:
+    sys.exit(f'[herover] ERROR: {path}: map: wall_height: must be a height in m, got {height!r}')
+print(name)
+print(height)
+PY
+)
+mapfile -t map_config <<< "$map_config"
+config_map=${map_config[0]} config_wall_height=${map_config[1]:-}
+
+map_from=''
+if [ -z "$map" ]; then
+    map=$config_map map_from=" (map: in $config)"
+fi
+if [ -z "$map" ]; then
+    echo "[herover] ERROR: no map. Set map: name: in $config, or give one: bash start.sh <map>" >&2
+    exit 2
+fi
+wall_height=${wall_height:-${config_wall_height:-0.1}}
 
 if ! hero_sim=$(ros2 pkg prefix --share hero_sim 2> /dev/null); then
     echo "[herover] ERROR: hero_sim not found. Build it in this workspace and source install/setup.bash" >&2
@@ -44,7 +88,7 @@ case "$map" in
     *) map_file=$hero_sim/maps/$map/$map.yaml ;;
 esac
 if [ ! -f "$map_file" ]; then
-    echo "[herover] ERROR: image map not found: $map_file. hero_sim has:" >&2
+    echo "[herover] ERROR: image map not found: $map_file$map_from. hero_sim has:" >&2
     for file in "$hero_sim"/maps/*/*.yaml; do echo "  $(basename "$file" .yaml)" >&2; done
     exit 1
 fi

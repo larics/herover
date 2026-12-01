@@ -1,3 +1,13 @@
+# The map startup/start.sh shows: hero_sim's octomap and 2D /map. Map data
+# only: the bridge ignores it and no robot stops at its walls.
+#   name        - one of hero_sim's image maps (hero_sim/maps/<name>/), or the
+#                 path of a map .yaml, relative to this file
+#   wall_height - the walls' height in m (default 0.1)
+# `bash start.sh <map> wall_height:=<m>` overrides them for one run.
+map:
+  name: simple_maze_4x4
+  wall_height: 0.1   # low enough to see the robots over the walls in RViz
+
 # One entry per herover. The cmd_vel_bridge subscribes to
 # /<namespace>/cmd_vel and sends every Twist as one UDP datagram
 #   "CMD <id> <vx> <vy> <wz>\n"   (m/s, m/s, rad/s)

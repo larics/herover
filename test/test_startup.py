@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -10,6 +11,8 @@ import yaml
 STARTUP = Path(__file__).resolve().parent.parent / 'startup'
 
 pytestmark = pytest.mark.skipif(shutil.which('bash') is None, reason='needs bash')
+
+ROBOTS = 'map:\n  name: simple_maze_4x4\n  wall_height: 0.1\nrobots: []\n'
 
 STUBS = {
     # `ros2 pkg prefix --share hero_sim` finds the fake hero_sim; a launch is only logged.
@@ -26,10 +29,11 @@ printf '%s\\n' ros2 "$@" >> "$TREE/log"''',
 def tree(tmp_path):
     """A copy of startup/ with a robots.yaml, a fake hero_sim, and stub commands in bin/."""
     shutil.copytree(STARTUP, tmp_path / 'startup')
-    for rel in ('config/robots.yaml', 'hero_sim/maps/simple_maze_4x4/simple_maze_4x4.yaml',
+    for rel in ('hero_sim/maps/simple_maze_4x4/simple_maze_4x4.yaml',
                 'hero_sim/maps/other/other.yaml', 'hero_sim/maps/trees.bt', 'here/mine.yaml'):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text('robots: []\n')
+        (tmp_path / rel).write_text('image: map.png\n')
+    set_robots(tmp_path, ROBOTS)
     stubs = {f'bin/{name}': body for name, body in STUBS.items()}
     stubs['scripts/update_robot_ips.sh'] = 'echo "found" >> "$2"'  # -f FILE
     for rel, body in stubs.items():
@@ -40,12 +44,18 @@ def tree(tmp_path):
     return tmp_path
 
 
+def set_robots(tree, text):
+    (tree / 'config').mkdir(exist_ok=True)
+    (tree / 'config' / 'robots.yaml').write_text(text)
+
+
 def run(tree, script, *args):
     """Run startup/<script> from `tree`. Returns (exit code, logged lines, stderr)."""
+    # start.sh reads robots.yaml with python3 and PyYAML: the python running the tests.
+    path = f'{tree}/bin:{Path(sys.executable).parent}:{os.environ["PATH"]}'
     done = subprocess.run(
         ['bash', f'startup/{script}', *args], cwd=tree, capture_output=True, text=True,
-        env={'PATH': f'{tree}/bin:{os.environ["PATH"]}', 'TREE': str(tree),
-             'TMPDIR': str(tree / 'tmp'), 'HOME': str(tree)})
+        env={'PATH': path, 'TREE': str(tree), 'TMPDIR': str(tree / 'tmp'), 'HOME': str(tree)})
     log = tree / 'log'
     return done.returncode, log.read_text().splitlines() if log.exists() else [], done.stderr
 
@@ -67,6 +77,40 @@ def test_start(tree, args, map_file, wall_height, stack_args):
     assert log == ['start -p session.yml', str(tree / 'tmp/herover/herover_stack.yaml'),
                    stack_args, str(tree / 'startup')]
     assert scenario(tree) == {'sim': {'map': str(tree / map_file), 'wall_height': wall_height}}
+
+
+@pytest.mark.parametrize('robots, args, map_file, wall_height', [
+    ('map:\n  name: other\n  wall_height: 0.3\n', [], 'hero_sim/maps/other/other.yaml', 0.3),
+    ('map:\n  name: other\n', [], 'hero_sim/maps/other/other.yaml', 0.1),
+    ('map:\n  name: ../here/mine.yaml\n', [], 'here/mine.yaml', 0.1),  # next to robots.yaml
+    ('map:\n  name: other\n  wall_height: 0.3\n', ['simple_maze_4x4', 'wall_height:=1'],
+     'hero_sim/maps/simple_maze_4x4/simple_maze_4x4.yaml', 1),
+    ('robots: []\n', ['other'], 'hero_sim/maps/other/other.yaml', 0.1),
+])
+def test_start_map_from_robots_yaml(tree, robots, args, map_file, wall_height):
+    set_robots(tree, robots)
+    code, log, err = run(tree, 'start.sh', *args)
+    assert code == 0, err
+    assert scenario(tree) == {'sim': {'map': str(tree / map_file), 'wall_height': wall_height}}
+
+
+@pytest.mark.parametrize('robots, message', [
+    ('robots: []\n', 'no map'),
+    ('map: other\n', 'map: must have name:'),
+    ('map:\n  name: other\n  wall_height: high\n', 'wall_height: must be a height'),
+    ('map:\n  name: nope\n', 'image map not found: '),
+    ('map: [\n', 'cannot read'),
+])
+def test_start_robots_yaml_errors(tree, robots, message):
+    set_robots(tree, robots)
+    code, log, err = run(tree, 'start.sh')
+    assert code != 0 and message in err and log == []
+
+
+def test_start_says_the_map_is_from_robots_yaml(tree):
+    set_robots(tree, 'map:\n  name: nope\n')
+    err = run(tree, 'start.sh')[2]
+    assert f'(map: in {tree}/config/robots.yaml)' in err
 
 
 @pytest.mark.parametrize('args, message', [
@@ -103,8 +147,8 @@ def test_stack_looks_up_a_copy_of_robots_yaml(tree):
     assert code == 0, err
     assert log == ['ros2', 'launch', 'herover', 'herover.launch.py',
                    f'config_file:={robots}', 'teleop:=false']
-    assert robots.read_text() == 'robots: []\nfound\n'
-    assert (tree / 'config' / 'robots.yaml').read_text() == 'robots: []\n'  # not changed
+    assert robots.read_text() == ROBOTS + 'found\n'
+    assert (tree / 'config' / 'robots.yaml').read_text() == ROBOTS  # not changed
 
 
 def test_stack_starts_when_robots_are_missing(tree):

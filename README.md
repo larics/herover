@@ -608,8 +608,8 @@ give them room before launching.
 
 ```bash
 cd ~/ros2_ws/src/herover/startup
-bash start.sh                             # default map, DEFAULT_MAP in start.sh
-bash start.sh hard_maze_4x4               # another of hero_sim's image maps
+bash start.sh                             # the map in config/robots.yaml
+bash start.sh hard_maze_4x4               # another of hero_sim's image maps, this run only
 bash start.sh path/to/my_map.yaml         # any map .yaml (map_server format)
 bash start.sh hard_maze_4x4 teleop:=false publish_pose:=false
 tmux kill-session -t herover              # stop
@@ -623,10 +623,19 @@ called `herover`, with two panes:
 | stack | `scripts/update_robot_ips.sh`, then `herover.launch.py`: bridge to every robot in `robots.yaml`, `pose_filter`, gamepad |
 | map | hero_sim's `octomap.launch.py`: `/octomap_binary`, `/projected_map`, ... and the 2D `/map`, frame `world` |
 
+- The map is set in `config/robots.yaml`, next to the robots:
+
+  ```yaml
+  map:
+    name: simple_maze_4x4   # one of hero_sim's image maps, or a map .yaml path relative to robots.yaml
+    wall_height: 0.1        # m (default 0.1)
+  ```
+
+  A map name or `wall_height:=` on the command line overrides it for that run.
+  The bridge ignores this section.
 - The maps are hero_sim's own (`hero_sim/maps/`, image maps only), so hero_sim
   must be built in the same workspace. Its simulator is not started. The walls
-  are `wall_height:=` m tall (default 0.1). They are map data only: no robot
-  stops at them by itself.
+  are map data only: no robot stops at them by itself.
 - Any other `name:=value` goes to `herover.launch.py`. As there, pass
   `publish_pose:=false` when the stack's own `pose_filter` runs, and
   `mocap:=false` when `motion_capture_tracking` already runs.

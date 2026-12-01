@@ -12,7 +12,7 @@ changing anything that crosses a board boundary.
 | `herover/joy_teleop.py`, `launch/joy_teleop.launch.py` | Gamepad (F710) teleop: `joy` → `cmd_vel`, hold LB to drive |
 | `herover/pose_filter.py` | Mocap relay (copied from hero_mrs_control_stack): `/poses` → `/<name>/pose` + `/<name>/odom` (body-frame twist) + TF `world` → `<name>` |
 | `launch/herover.launch.py` | Bridge + pose_filter + (optional) gamepad teleop |
-| `config/robots.yaml` | Robot list for the bridge (id, namespace, ESP32 host) |
+| `config/robots.yaml` | Robot list for the bridge (id, namespace, ESP32 host), and the map `startup/start.sh` shows |
 | `docs/` | Step-by-step build guides (motors, Uno robot, OpenRB robot) and their diagrams. They repeat README facts (pins, bauds, IDs, file names): update both |
 | `test/` | pytest for the bridge and teleop (need a sourced ROS 2: they import `rclpy`), and for the firmware copies and Uno packets (no ROS) |
 | `firmware/herover_esp32/` | ESP32 WiFi link: UDP → UART to the motor controller (OpenRB, or Uno with `OPENRB_BAUD 19200`) |
