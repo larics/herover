@@ -616,12 +616,13 @@ tmux kill-session -t herover              # stop
 ```
 
 Like hero_sim's `start.sh`, it opens a tmux session (needs `tmuxinator`), here
-called `herover`, with two panes:
+called `herover`, with three panes:
 
 | Pane | Runs |
 |---|---|
 | stack | `scripts/update_robot_ips.sh`, then `herover.launch.py`: bridge to every robot in `robots.yaml`, `pose_filter`, gamepad |
 | map | hero_sim's `octomap.launch.py`: `/octomap_binary`, `/projected_map`, ... and the 2D `/map`, frame `world` |
+| rviz | RViz with hero_sim's `config/sim.rviz`: TF (`world` → `herover_N`), the octomap and `/map`. hero_sim's robot meshes are not drawn, as its simulator does not run |
 
 - The map is set in `config/robots.yaml`, next to the robots:
 
@@ -633,8 +634,9 @@ called `herover`, with two panes:
 
   A map name or `wall_height:=` on the command line overrides it for that run.
   The bridge ignores this section.
-- The maps are hero_sim's own (`hero_sim/maps/`, image maps only), so hero_sim
-  must be built in the same workspace. Its simulator is not started. The walls
+- The maps and the RViz config are hero_sim's own (`hero_sim/maps/`, image
+  maps only, and `hero_sim/config/sim.rviz`), so hero_sim must be built in the
+  same workspace. Its simulator is not started. The walls
   are map data only: no robot stops at them by itself.
 - Any other `name:=value` goes to `herover.launch.py`. As there, pass
   `publish_pose:=false` when the stack's own `pose_filter` runs, and

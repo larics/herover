@@ -21,7 +21,8 @@ if [ "$1" = pkg ]; then [ -d "$TREE/hero_sim" ] && echo "$TREE/hero_sim"; exit; 
 printf '%s\\n' ros2 "$@" >> "$TREE/log"''',
     'tmux': '[ -e "$TREE/running" ]',  # has-session
     'tmuxinator': '''
-{ echo "$@"; echo "$HEROVER_SCENARIO"; echo "$HEROVER_STACK_ARGS"; pwd; } >> "$TREE/log"''',
+{ echo "$@"; echo "$HEROVER_SCENARIO"; echo "$HEROVER_STACK_ARGS"; echo "$HEROVER_RVIZ"; pwd; \
+} >> "$TREE/log"''',
 }
 
 
@@ -75,7 +76,7 @@ def test_start(tree, args, map_file, wall_height, stack_args):
     code, log, err = run(tree, 'start.sh', *args)
     assert code == 0, err
     assert log == ['start -p session.yml', str(tree / 'tmp/herover/herover_stack.yaml'),
-                   stack_args, str(tree / 'startup')]
+                   stack_args, str(tree / 'hero_sim/config/sim.rviz'), str(tree / 'startup')]
     assert scenario(tree) == {'sim': {'map': str(tree / map_file), 'wall_height': wall_height}}
 
 

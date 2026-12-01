@@ -8,3 +8,4 @@ windows:
       panes:
         - bash _stack.sh <%= ENV["HEROVER_STACK_ARGS"] %>
         - ros2 launch hero_sim octomap.launch.py config:=<%= ENV["HEROVER_SCENARIO"] %>
+        - rviz2 -d "<%= ENV["HEROVER_RVIZ"] %>"

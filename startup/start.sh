@@ -1,7 +1,8 @@
 #!/bin/bash
 # Start the herover tmux session (layout in session.yml): the drive stack for
-# every robot in config/robots.yaml (cmd_vel bridge, pose_filter, gamepad), and
-# the octomap and /map of the map set there (map: name, wall_height).
+# every robot in config/robots.yaml (cmd_vel bridge, pose_filter, gamepad), the
+# octomap and /map of the map set there (map: name, wall_height), and RViz with
+# hero_sim's config/sim.rviz.
 #
 #   bash start.sh                               # the map in config/robots.yaml
 #   bash start.sh hard_maze_4x4                 # another of hero_sim's image maps, this run only
@@ -9,8 +10,8 @@
 #   bash start.sh teleop:=false                 # name:=value goes to herover.launch.py, except
 #   bash start.sh random_4x4 wall_height:=0.5   # ... wall_height, the map's walls in m
 #
-# hero_sim must be built in the same workspace: its maps and its
-# octomap.launch.py are used as they are (its simulator is not started).
+# hero_sim must be built in the same workspace: its maps, octomap.launch.py and
+# sim.rviz are used as they are (its simulator is not started).
 #
 # The bridge sends every cmd_vel to the robots: put them on blocks or give
 # them room first. Stop it with: tmux kill-session -t herover
@@ -110,6 +111,7 @@ printf 'sim:\n  map: "%s"\n  wall_height: %s\n' "$(realpath "$map_file")" "$wall
 # those are cut at the second =, so name:=value does not survive.
 export HEROVER_SCENARIO=$scenario
 export HEROVER_STACK_ARGS="${stack_args[*]@Q}"
+export HEROVER_RVIZ=$hero_sim/config/sim.rviz
 
 cd "$(dirname "$(readlink -f "$0")")"
 tmuxinator start -p session.yml
