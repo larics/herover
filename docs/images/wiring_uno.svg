@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" width="1000" height="650" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328">
+  <title>Uno + ESP32 herover: wiring</title>
+  <defs>
+    <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0b62c4"/></marker>
+    <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker>
+  </defs>
+  <rect width="1000" height="650" rx="8" fill="#ffffff"/>
+  <text x="500" y="32" text-anchor="middle" font-weight="bold" font-size="18">Uno + ESP32 robot: wiring</text>
+
+  <!-- battery and switch -->
+  <rect x="40" y="56" width="150" height="56" rx="6" fill="#fff4e5" stroke="#1f2328" stroke-width="2"/>
+  <text x="115" y="80" text-anchor="middle" font-weight="bold">3S battery</text>
+  <text x="115" y="99" text-anchor="middle" font-size="12" fill="#57606a">9.9–12.6 V</text>
+  <text x="198" y="68" font-weight="bold" fill="#d1242f">+</text>
+  <text x="80" y="132" font-weight="bold">−</text>
+  <g stroke="#d1242f" stroke-width="3" fill="none">
+    <path d="M190 76 H226"/>
+    <path d="M234 76 L266 60"/>
+    <path d="M274 76 H850 V320"/>
+    <path d="M520 76 V170"/>
+  </g>
+  <circle cx="230" cy="76" r="4" fill="#ffffff" stroke="#d1242f" stroke-width="2"/>
+  <circle cx="270" cy="76" r="4" fill="#ffffff" stroke="#d1242f" stroke-width="2"/>
+  <text x="250" y="100" text-anchor="middle" font-size="12" fill="#57606a">switch</text>
+  <circle cx="520" cy="76" r="5" fill="#d1242f"/>
+  <text x="300" y="68" font-size="12" fill="#d1242f">BAT + (after the switch)</text>
+
+  <!-- common ground -->
+  <g stroke="#1f2328" stroke-width="3" fill="none">
+    <path d="M70 112 V606 H950 V290 H890 V320"/>
+    <path d="M600 490 V606"/>
+    <path d="M310 340 H450"/>
+  </g>
+  <circle cx="600" cy="606" r="5" fill="#1f2328"/>
+  <text x="300" y="628" font-size="12">BAT − = common GND (battery, Uno, ESP32, motors)</text>
+
+  <!-- ESP32 -->
+  <rect x="100" y="200" width="210" height="250" rx="8" fill="#f3f5f7" stroke="#1f2328" stroke-width="2"/>
+  <text x="205" y="228" text-anchor="middle" font-weight="bold" font-size="16">ESP32</text>
+  <text x="205" y="246" text-anchor="middle" font-size="12" fill="#57606a">NodeMCU-32S</text>
+  <g text-anchor="end">
+    <text x="298" y="295">VIN / 5V</text>
+    <text x="298" y="345">GND</text>
+    <text x="298" y="395">TX2 (GPIO17)</text>
+  </g>
+  <text x="205" y="432" text-anchor="middle" font-size="12" fill="#57606a">USB: only for flashing</text>
+  <g fill="#1f2328"><rect x="306" y="286" width="8" height="8"/><rect x="306" y="336" width="8" height="8"/><rect x="306" y="386" width="8" height="8"/></g>
+
+  <!-- ESP32 <-> Uno -->
+  <path d="M314 290 H450" stroke="#e36209" stroke-width="3" fill="none"/>
+  <text x="382" y="282" text-anchor="middle" font-size="12" fill="#e36209">5 V from Uno</text>
+  <path d="M314 390 H444" stroke="#0b62c4" stroke-width="3" fill="none" marker-end="url(#arrB)"/>
+  <text x="382" y="382" text-anchor="middle" font-size="12" fill="#0b62c4">3.3 V signal</text>
+
+  <!-- Uno -->
+  <rect x="450" y="170" width="240" height="320" rx="8" fill="#eef6fc" stroke="#1f2328" stroke-width="2"/>
+  <text x="520" y="190" text-anchor="middle" font-size="12">VIN (or barrel jack)</text>
+  <text x="575" y="245" text-anchor="middle" font-weight="bold" font-size="16">Arduino Uno</text>
+  <text x="575" y="263" text-anchor="middle" font-size="12" fill="#57606a">R3, clone or Nano</text>
+  <text x="462" y="295">5V</text>
+  <text x="462" y="345">GND</text>
+  <text x="462" y="395" font-weight="bold">pin 8</text>
+  <text x="462" y="420" font-size="12" fill="#d1242f">pin 9: keep free</text>
+  <text x="680" y="295" text-anchor="end">pin 1 (TX→1)</text>
+  <text x="600" y="480" text-anchor="middle">GND</text>
+  <g fill="#1f2328"><rect x="446" y="286" width="8" height="8"/><rect x="446" y="336" width="8" height="8"/><rect x="446" y="386" width="8" height="8"/><rect x="686" y="286" width="8" height="8"/><rect x="516" y="166" width="8" height="8"/><rect x="596" y="486" width="8" height="8"/></g>
+  <rect x="446" y="411" width="8" height="8" fill="#ffffff" stroke="#d1242f" stroke-width="1.5"/>
+
+  <!-- warnings -->
+  <g font-size="12" fill="#d1242f">
+    <text x="100" y="478">⚠ Uno pin 8, NOT pin 9 (right next to it).</text>
+    <text x="100" y="494">   Pin 9 puts 5 V on GPIO17 and kills it.</text>
+    <text x="100" y="516">⚠ ESP32 VIN pin, never its 3V3 pin.</text>
+    <text x="100" y="538">⚠ Unplug the VIN wire before plugging in ESP32 USB.</text>
+  </g>
+
+  <!-- motor DATA -->
+  <path d="M694 290 H720" stroke="#1a7f37" stroke-width="3" fill="none"/>
+  <rect x="720" y="282" width="44" height="16" rx="2" fill="#ffffff" stroke="#1a7f37" stroke-width="2"/>
+  <path d="M764 290 H810 V316" stroke="#1a7f37" stroke-width="3" fill="none" marker-end="url(#arrG)"/>
+  <text x="742" y="274" text-anchor="middle" font-size="11" fill="#1a7f37">220–470 Ω optional</text>
+
+  <!-- lead plug -->
+  <rect x="790" y="320" width="120" height="44" rx="4" fill="#d6dade" stroke="#1f2328" stroke-width="2"/>
+  <g font-weight="bold" font-size="13" text-anchor="middle"><text x="810" y="337">3</text><text x="850" y="337">2</text><text x="890" y="337">1</text></g>
+  <g font-size="11" text-anchor="middle"><text x="810" y="356" fill="#1a7f37">DATA</text><text x="850" y="356" fill="#d1242f">VDD</text><text x="890" y="356">GND</text></g>
+
+  <!-- motor chain -->
+  <g stroke="#57606a" stroke-width="2"><path d="M846 364 V384 M854 364 V384 M846 416 V428 M854 416 V428 M846 460 V472 M854 460 V472 M846 504 V516 M854 504 V516"/></g>
+  <g fill="#3b4148">
+    <rect x="775" y="384" width="150" height="32" rx="4"/><rect x="775" y="428" width="150" height="32" rx="4"/>
+    <rect x="775" y="472" width="150" height="32" rx="4"/><rect x="775" y="516" width="150" height="32" rx="4"/>
+  </g>
+  <g fill="#ffffff" font-size="13" text-anchor="middle"><text x="850" y="405">XL430</text><text x="850" y="449">XL430</text><text x="850" y="493">XL430</text><text x="850" y="537">XL430</text></g>
+  <g font-size="12" fill="#57606a" text-anchor="middle">
+    <text x="850" y="568">daisy chain, any order</text>
+    <text x="850" y="584">lead = X-series cable cut in half</text>
+  </g>
+</svg>

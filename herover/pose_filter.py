@@ -11,14 +11,27 @@ the Crazyflies estimate their own pose), it publishes::
 
 Publishers are created the first time a name is seen. Both topics keep the
 mocap header (stamp, and frame ``world`` by default). ``child_frame_id`` is
-the rigid-body name, the TF frame motion_capture_tracking broadcasts for it.
+the rigid-body name.
+
+It also broadcasts the TF ``<header frame> -> <name>`` (``world -> herover_1``)
+at the same pose, so the odom's ``child_frame_id`` is a TF frame
+(``publish_tf``, default true). The mocap driver broadcasts its own TF for
+each body, named by its ``topics.tf.child_frame_id``: ``herover_1_mocap`` with
+icuas26_finals' settings. If the driver's name is the bare rigid-body name,
+both would publish the same frame: then set ``publish_tf:=false``.
 
 The robots send nothing back, so there is no wheel odometry. The odom
 velocity is the finite difference of consecutive mocap poses, in the body
 frame (REP-105: the twist is in ``child_frame_id``, so ``linear.x`` is
-forward speed and ``linear.y`` is strafe), low-pass filtered with time
-constant ``velocity_tau`` s. After a gap longer than ``max_gap`` s (body
-lost, mocap paused) the estimate starts again. Covariances are left at zero.
+forward speed and ``linear.y`` is strafe, as in ``cmd_vel``), low-pass
+filtered with time constant ``velocity_tau`` s. After a gap longer than
+``max_gap`` s (body lost, mocap paused) the estimate starts again.
+Covariances are left at zero.
+
+The body frame is the rigid body's, as Motive defines it. Its x axis must
+point to the robot's front: if it is off by some angle, the velocity comes
+out rotated by that angle (and the pose's yaw is off by the same). Driving
+straight forward must give ``linear.y`` near zero.
 
 ``publish_pose:=false`` publishes odom only. Use it when hero_mrs_control_stack
 runs its own ``pose_filter`` (multi_agent launch with ``support:=true``):
@@ -28,7 +41,7 @@ two relays would publish every ``/<name>/pose`` twice.
 import math
 
 import rclpy
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
@@ -69,9 +82,11 @@ def rotate(q, v):
 def body_twist(p0, q0, p1, q1, dt):
     """Body-frame ``(v, w)`` that moves pose ``(p0, q0)`` to ``(p1, q1)`` in ``dt`` s.
 
-    Positions are world-frame, quaternions unit. ``v`` is in the frame of
-    ``q1``, ``w`` is the body angular velocity (rad/s about x, y, z).
+    Positions are world-frame, quaternions unit (body to world). ``v`` is in
+    the frame of ``q1``, ``w`` is the body angular velocity (rad/s about the
+    body x, y, z axes).
     """
+    # World velocity, rotated world -> body by the inverse of the orientation.
     v = rotate(quat_conj(q1), tuple((b - a) / dt for a, b in zip(p0, p1)))
     # Rotation from body frame 0 to body frame 1, in frame 0.
     x, y, z, w = quat_mul(quat_conj(q0), q1)
@@ -124,6 +139,17 @@ class TwistEstimator:
         return self.v, self.w
 
 
+def body_transform(header, name, pose):
+    """TF ``header.frame_id -> name`` at ``pose`` (``geometry_msgs/Pose``)."""
+    tf = TransformStamped()
+    tf.header = header
+    tf.child_frame_id = name
+    tr = tf.transform.translation
+    tr.x, tr.y, tr.z = pose.position.x, pose.position.y, pose.position.z
+    tf.transform.rotation = pose.orientation
+    return tf
+
+
 class _Body:
     """Publishers and velocity state for one rigid body."""
 
@@ -136,17 +162,22 @@ class _Body:
 class PoseFilterNode(Node):
     def __init__(self):
         super().__init__('pose_filter')
-        # Imported here so the tests can import this module without it.
+        # Imported here so the tests can import this module without them.
         from motion_capture_tracking_interfaces.msg import NamedPoseArray
+        from tf2_ros import TransformBroadcaster
 
         self.declare_parameter('exclude_prefixes', ['cf'])
         self.declare_parameter('publish_pose', True)
+        self.declare_parameter('publish_tf', True)
         self.declare_parameter('velocity_tau', 0.05)
         self.declare_parameter('max_gap', 0.5)
         self.exclude = tuple(self.get_parameter('exclude_prefixes').value or ())
         self.publish_pose = bool(self.get_parameter('publish_pose').value)
         self.velocity_tau = float(self.get_parameter('velocity_tau').value)
         self.max_gap = float(self.get_parameter('max_gap').value)
+        self.tf_broadcaster = None
+        if self.get_parameter('publish_tf').value:
+            self.tf_broadcaster = TransformBroadcaster(self)
 
         # IMPORTANT: match mocap QoS (BEST_EFFORT)
         qos = QoSProfile(
@@ -175,6 +206,8 @@ class PoseFilterNode(Node):
             body = _Body(pose_pub, odom_pub, TwistEstimator(self.velocity_tau, self.max_gap))
             self.bodies[name] = body
             topics = f'/{name}/pose and /{name}/odom' if self.publish_pose else f'/{name}/odom'
+            if self.tf_broadcaster is not None:
+                topics += f', TF frame {name}'
             self.get_logger().info(f'Publishing "{name}" on {topics}')
         return body
 
@@ -183,6 +216,7 @@ class PoseFilterNode(Node):
         if t == 0.0:  # unstamped: fall back to arrival time
             t = self.get_clock().now().nanoseconds * 1e-9
 
+        transforms = []
         for item in msg.poses:
             # Crazyflies get their pose from onboard/SITL estimation, not the
             # mocap relay — skip any cf_* object so we don't stomp it.
@@ -209,6 +243,12 @@ class PoseFilterNode(Node):
             lin.x, lin.y, lin.z = vx, vy, vz
             ang.x, ang.y, ang.z = wx, wy, wz
             body.odom_pub.publish(odom)
+            # Only finite poses with a valid quaternion get here.
+            if self.tf_broadcaster is not None:
+                transforms.append(body_transform(msg.header, item.name, item.pose))
+
+        if transforms:
+            self.tf_broadcaster.sendTransform(transforms)
 
 
 def main(args=None):

@@ -16,6 +16,9 @@ robots:
   - id: 2
     namespace: herover_2
     host: herover-2.local 
-    # - id: 2
-  #   namespace: herover_2
-  #   host: 192.168.1.102   # TODO: herover_2's ESP32 address
+  - id: 3
+    namespace: herover_3
+    host: herover-3.local 
+  - id: 4
+    namespace: herover_4
+    host: herover-4.local   

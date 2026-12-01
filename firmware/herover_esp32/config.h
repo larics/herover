@@ -6,7 +6,7 @@
 
 // Unique per robot; must match `id` for this robot in config/robots.yaml.
 // Datagrams carrying another id are dropped (catches swapped IPs).
-#define ROBOT_ID 1
+#define ROBOT_ID 2
 
 #define UDP_PORT 5005  // must match udp_port in config/robots.yaml
 
@@ -14,7 +14,7 @@
 // Only ESP32 TX -> OpenRB RX (plus GND) is wired; the robot never replies.
 // Both pins are always set explicitly (on core 2.x, -1 falls back to UART1's
 // default pins, which are the flash pins on a classic ESP32).
-#define OPENRB_BAUD 115200
+#define OPENRB_BAUD 19200  // OpenRB: 115200, Uno: 19200
 
 // Uncomment to override the per-chip defaults below.
 // #define OPENRB_RX_PIN 16

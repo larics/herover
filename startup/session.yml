@@ -1,0 +1,10 @@
+# tmuxinator layout for herover. Run via start.sh, which sets the variables.
+name: herover
+root: ./
+startup_window: herover
+windows:
+  - herover:
+      layout: even-vertical
+      panes:
+        - bash _stack.sh <%= ENV["HEROVER_STACK_ARGS"] %>
+        - ros2 launch hero_sim octomap.launch.py config:=<%= ENV["HEROVER_SCENARIO"] %>

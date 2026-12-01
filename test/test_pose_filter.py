@@ -1,8 +1,9 @@
 import math
+import random
 
 import pytest
 
-from herover.pose_filter import TwistEstimator, body_twist, rotate
+from herover.pose_filter import TwistEstimator, body_transform, body_twist, quat_mul, rotate
 
 
 def yaw_quat(yaw):
@@ -22,12 +23,46 @@ def test_rotate_yaw():
     (0.0, (0.0, 0.1, 0.0), (0.0, 0.1, 0.0)),           # facing +x, moving +y: strafe left
     (math.pi / 2, (0.0, 0.1, 0.0), (0.1, 0.0, 0.0)),   # facing +y, moving +y: forward
     (math.pi / 2, (0.1, 0.0, 0.0), (0.0, -0.1, 0.0)),  # facing +y, moving +x: strafe right
+    (math.pi, (-0.1, 0.0, 0.0), (0.1, 0.0, 0.0)),      # facing -x, moving -x: forward
+    # Rigid body yaw -120 deg while the robot drives along world +x: what
+    # herover_1 showed on 2026-11-24, with its Motive x axis 120 deg off.
+    (-2 * math.pi / 3, (0.1, 0.0, 0.0), (-0.05, 0.1 * math.sin(math.pi / 3), 0.0)),
 ])
 def test_linear_velocity_is_body_frame(yaw, step, v_body):
     q = yaw_quat(yaw)
     v, w = body_twist(ORIGIN, q, step, q, 1.0)
     assert v == pytest.approx(v_body, abs=1e-12)
     assert w == pytest.approx(ORIGIN, abs=1e-12)
+
+
+def _matrix(q):
+    """Body -> world rotation matrix of unit quaternion (x, y, z, w), written out."""
+    x, y, z, w = q
+    return [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+
+
+def test_linear_velocity_matches_rotation_matrix():
+    # Independent check on random 3D poses: v_body = R(q)^T v_world.
+    rng = random.Random(1)
+    for _ in range(500):
+        q = [rng.gauss(0.0, 1.0) for _ in range(4)]
+        n = math.sqrt(sum(c * c for c in q))
+        q = tuple(c / n for c in q)
+        step = tuple(rng.uniform(-0.1, 0.1) for _ in range(3))
+        r = _matrix(q)
+        expected = tuple(sum(r[i][j] * step[i] for i in range(3)) / 0.5 for j in range(3))
+        v, _ = body_twist(ORIGIN, q, step, q, 0.5)
+        assert v == pytest.approx(expected, abs=1e-12)
+
+
+def test_angular_velocity_is_body_frame():
+    # Yawed 90 deg and rolling about its own x axis (world y): body wx.
+    q0 = yaw_quat(math.pi / 2)
+    roll_about_world_y = (0.0, math.sin(0.05), 0.0, math.cos(0.05))
+    _, w = body_twist(ORIGIN, q0, ORIGIN, quat_mul(roll_about_world_y, q0), 0.1)
+    assert w == pytest.approx((1.0, 0.0, 0.0), abs=1e-9)
 
 
 @pytest.mark.parametrize('yaw0, yaw1, wz', [
@@ -104,3 +139,20 @@ def test_estimator_rejects_bad_pose(p, q):
     est.update(0.0, ORIGIN, Q0)
     assert est.update(0.01, p, q) is None
     assert est.prev[0] == 0.0
+
+
+def test_body_transform():
+    # Real ROS messages: needs a sourced ROS 2 (as importing the module does).
+    from geometry_msgs.msg import Pose
+    from std_msgs.msg import Header
+    header = Header(frame_id='world')
+    header.stamp.sec, header.stamp.nanosec = 12, 345
+    pose = Pose()
+    pose.position.x, pose.position.y, pose.position.z = 1.0, -2.0, 0.1
+    pose.orientation.z, pose.orientation.w = yaw_quat(0.7)[2], yaw_quat(0.7)[3]
+    tf = body_transform(header, 'herover_1', pose)
+    assert (tf.header.frame_id, tf.child_frame_id) == ('world', 'herover_1')
+    assert (tf.header.stamp.sec, tf.header.stamp.nanosec) == (12, 345)
+    tr, rot = tf.transform.translation, tf.transform.rotation
+    assert (tr.x, tr.y, tr.z) == (1.0, -2.0, 0.1)
+    assert (rot.x, rot.y, rot.z, rot.w) == pytest.approx(yaw_quat(0.7))
