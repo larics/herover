@@ -17,7 +17,7 @@ It also broadcasts the TF ``<header frame> -> <name>`` (``world -> herover_1``)
 at the same pose, so the odom's ``child_frame_id`` is a TF frame
 (``publish_tf``, default true). The mocap driver broadcasts its own TF for
 each body, named by its ``topics.tf.child_frame_id``: ``herover_1_mocap`` with
-icuas26_finals' settings. If the driver's name is the bare rigid-body name,
+config/motion_capture.yaml. If the driver's name is the bare rigid-body name,
 both would publish the same frame: then set ``publish_tf:=false``.
 
 The robots send nothing back, so there is no wheel odometry. The odom

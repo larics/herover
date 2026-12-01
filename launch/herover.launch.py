@@ -9,15 +9,15 @@
 
 - cmd_vel_bridge: /<ns>/cmd_vel -> UDP to every robot in config_file.
 - motion_capture_tracking (mocap:=true): OptiTrack -> /poses and TF, with the
-  settings in mocap_config (default: icuas26_finals' motion_capture.yaml). The
-  same driver crazyswarm2 starts, so run only one of them.
+  settings in mocap_config (default: config/motion_capture.yaml). The same
+  driver crazyswarm2 starts, so run only one of them.
 - pose_filter: /poses -> /<name>/pose, /<name>/odom and TF world -> <name>.
 - joy_teleop.launch.py (teleop:=true): gamepad drives /<namespace>/cmd_vel.
 """
 
 import os
 
-from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
@@ -27,21 +27,12 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
-def default_mocap_config():
-    """icuas26_finals' OptiTrack settings, or '' where that package is not installed."""
-    try:
-        share = get_package_share_directory('icuas26_finals')
-    except PackageNotFoundError:
-        return ''
-    return os.path.join(share, 'config', 'motion_capture.yaml')
-
-
 def start_mocap(context):
     config = LaunchConfiguration('mocap_config').perform(context)
     if not os.path.isfile(config):
         raise RuntimeError(
-            f'no mocap settings file at "{config}" (is icuas26_finals built in this '
-            'workspace?). Pass mocap_config:=<file>, or mocap:=false')
+            f'no mocap settings file at "{config}". Pass mocap_config:=<file>, '
+            'or mocap:=false')
     # The name must match the key in the file: /motion_capture_tracking.
     return [Node(
         package='motion_capture_tracking', executable='motion_capture_tracking_node',
@@ -60,7 +51,7 @@ def generate_launch_description():
                         'runs it, e.g. the crazyflie launch, so /poses is not '
                         'published twice'),
         DeclareLaunchArgument(
-            'mocap_config', default_value=default_mocap_config(),
+            'mocap_config', default_value=os.path.join(share, 'config', 'motion_capture.yaml'),
             description='motion_capture_tracking settings: driver type, OptiTrack IP, ...'),
         DeclareLaunchArgument(
             'publish_pose', default_value='true',

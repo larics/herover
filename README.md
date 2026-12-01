@@ -582,7 +582,7 @@ ros2 launch herover herover.launch.py teleop:=false publish_pose:=false
 Starts `cmd_vel_bridge`, `motion_capture_tracking` (unless `mocap:=false`),
 `pose_filter` and, unless `teleop:=false`, the gamepad teleop. Arguments:
 `config_file` (robots YAML, default the installed `robots.yaml`), `mocap`
-(default `true`), `mocap_config` (mocap settings file, default icuas26_finals'
+(default `true`), `mocap_config` (mocap settings file, default the installed
 `config/motion_capture.yaml`), `publish_pose` (default `true`), `publish_tf`
 (default `true`), `teleop`
 (default `true`), `namespace` (robot the gamepad drives, default `herover_1`),
@@ -590,8 +590,8 @@ Starts `cmd_vel_bridge`, `motion_capture_tracking` (unless `mocap:=false`),
 
 The mocap driver is the one crazyswarm2 uses. Run only one: pass `mocap:=false`
 here when the crazyflie or icuas26_finals launch already starts it. Its settings
-(driver type, OptiTrack IP, ...) are icuas26_finals' own file, so icuas26_finals
-must be built in the same workspace, or pass `mocap_config:=<file>`. With that
+(driver type, OptiTrack IP, ...) are in `config/motion_capture.yaml`, a copy of
+icuas26_finals' file; pass `mocap_config:=<file>` for others. With that
 file the driver exits with `NatNetSDK Error 3` if it cannot reach the OptiTrack
 computer; the rest keeps running, so relaunch once it is reachable.
 
