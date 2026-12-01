@@ -22,13 +22,13 @@ udp_port: 5005
 robots:
   - id: 1
     namespace: herover_1
-    host: herover-1.local    # mDNS name of herover_1's ESP32, MAC 94:54:c5:2e:64:0c (put its IP here if the name does not resolve)
+    host: 192.168.0.77    # mDNS name of herover_1's ESP32, MAC 94:54:c5:2e:64:0c (put its IP here if the name does not resolve)
   - id: 2
     namespace: herover_2
-    host: herover-2.local 
+    host: 192.168.0.79
   - id: 3
     namespace: herover_3
-    host: herover-3.local 
+    host: 192.168.0.81
   - id: 4
     namespace: herover_4
-    host: herover-4.local   
+    host: 192.168.0.83  
