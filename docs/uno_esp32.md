@@ -181,4 +181,4 @@ for i in $(seq 600); do echo "CMD <id> 0 0 0" | nc -u -w0 herover-<id>.local 500
 | `link ok … bad …` with bad above 0 | Loose wire on pin 8, or ESP32 not at 19200. Shorten the wire and run it next to the GND wire. |
 | Regulator next to the barrel jack too hot | Separate 5 V buck converter for the ESP32. |
 
-More detail: main [README](../README.md#uno-troubleshooting).
+More detail: [reference](reference.md#uno-troubleshooting).

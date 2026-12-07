@@ -1,6 +1,6 @@
 # herover: notes for Claude Code
 
-Drive stack for the herover mecanum robot. `README.md` is the full reference
+Drive stack for the herover mecanum robot. `docs/reference.md` is the full reference
 (architecture, wire protocol, wiring, flashing, bring-up); read it before
 changing anything that crosses a board boundary.
 
@@ -14,14 +14,14 @@ changing anything that crosses a board boundary.
 | `launch/herover.launch.py` | Bridge + pose_filter + (optional) gamepad teleop |
 | `config/motion_capture.yaml` | OptiTrack settings for `motion_capture_tracking` (copy of icuas26_finals' file) |
 | `config/robots.yaml` | Robot list for the bridge (id, namespace, ESP32 host), and the map `startup/start.sh` shows |
-| `docs/` | Step-by-step build guides (motors, Uno robot, OpenRB robot) and their diagrams. They repeat README facts (pins, bauds, IDs, file names): update both |
+| `docs/` | Step-by-step build guides (motors, Uno robot, OpenRB robot) and their diagrams. They repeat `docs/reference.md` facts (pins, bauds, IDs, file names): update both |
 | `test/` | pytest for the bridge and teleop (need a sourced ROS 2: they import `rclpy`), and for the firmware copies and Uno packets (no ROS) |
 | `firmware/herover_esp32/` | ESP32 WiFi link: UDP → UART to the motor controller (OpenRB, or Uno with `OPENRB_BAUD 19200`) |
 | `firmware/herover_openrb/` | OpenRB-150 motor controller: UART/USB lines → mecanum IK → 4× XL430 |
 | `firmware/herover_openrb_motor_test/` | Bench test: each wheel forward/back in turn, no ESP32 |
 | `firmware/herover_uno/` | Arduino Uno motor controller (same job, send-only motor bus on pin 1, ESP32 on pin 8) |
 | `firmware/herover_uno_motor_test/` | Uno version of the wheel bench test |
-| `firmware/herover_esp32_direct/`, `firmware/herover_esp32_motor_test/` | **Shelved** ESP32-only robot (ESP32 drives the motors from GPIO17). First test inconclusive (that ESP32 had a dead GPIO17); not maintained, not in the sync test, not in the README steps |
+| `firmware/herover_esp32_direct/`, `firmware/herover_esp32_motor_test/` | **Shelved** ESP32-only robot (ESP32 drives the motors from GPIO17). First test inconclusive (that ESP32 had a dead GPIO17); not maintained, not in the sync test, not in the reference steps |
 
 ## Commands
 
@@ -39,9 +39,9 @@ changing anything that crosses a board boundary.
 
 ## Invariants
 
-- The wire protocol table in `README.md` is the contract between host, ESP32
+- The wire protocol table in `docs/reference.md` is the contract between host, ESP32
   and the motor controllers (OpenRB, Uno). A change to it touches all of
-  them plus the README and tests in one go.
+  them plus `docs/reference.md` and tests in one go.
 - Units are SI, REP-103 body frame (x forward, y left, z CCW).
 - Two kinds of robot share everything but the motor controller: an
   OpenRB-150 or an Arduino Uno. Keep both working; a change to one usually

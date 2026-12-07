@@ -1,7 +1,7 @@
 # herover build guides
 
 Step-by-step instructions to build and flash a herover. For the why behind
-each step, see the main [README](../README.md).
+each step, see the [full reference](reference.md).
 
 ## Do these in order
 

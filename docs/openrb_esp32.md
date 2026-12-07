@@ -162,4 +162,4 @@ echo "CMD <id> 0.05 0 0" | nc -u -w0 herover-<id>.local 5005    # or the ESP32's
 | ESP32 LED doesn't flash | ESP32 Serial Monitor (115200): `rx 0` = wrong IP or laptop not on its WiFi; `wrong_id` rising = wrong id in the command. |
 | Wheel turns the wrong way | [motors.md, step 6](motors.md#6-test). |
 
-More detail: main [README](../README.md).
+More detail: [reference](reference.md).
