@@ -156,3 +156,32 @@ def test_body_transform():
     tr, rot = tf.transform.translation, tf.transform.rotation
     assert (tr.x, tr.y, tr.z) == (1.0, -2.0, 0.1)
     assert (rot.x, rot.y, rot.z, rot.w) == pytest.approx(yaw_quat(0.7))
+
+
+@pytest.fixture
+def pose_filter():
+    # A real node: needs a sourced ROS 2 and motion_capture_tracking_interfaces.
+    import rclpy
+    from herover.pose_filter import PoseFilterNode
+    rclpy.init()
+    node = PoseFilterNode()
+    yield node
+    node.destroy_node()
+    rclpy.shutdown()
+
+
+def test_body_with_invalid_name_is_skipped(pose_filter):
+    # 2026-12-04: a body with no name on /poses killed pose_filter ('//odom').
+    from motion_capture_tracking_interfaces.msg import NamedPose, NamedPoseArray
+    msg = NamedPoseArray()
+    msg.header.frame_id = 'world'
+    msg.header.stamp.sec = 1
+    for name in ('', 'herover-3', '3robot', 'herover_1'):
+        msg.poses.append(NamedPose(name=name))
+    pose_filter.callback(msg)
+    msg.header.stamp.sec = 2
+    pose_filter.callback(msg)
+    assert pose_filter.bodies[''] is None
+    assert pose_filter.bodies['herover-3'] is None
+    assert pose_filter.bodies['3robot'] is None
+    assert pose_filter.bodies['herover_1'].twist.prev[0] == 2.0

@@ -9,9 +9,11 @@ the Crazyflies estimate their own pose), it publishes::
     /<name>/pose   geometry_msgs/PoseStamped   the mocap pose, as received
     /<name>/odom   nav_msgs/Odometry           the same pose, plus a velocity
 
-Publishers are created the first time a name is seen. Both topics keep the
-mocap header (stamp, and frame ``world`` by default). ``child_frame_id`` is
-the rigid-body name.
+Publishers are created the first time a name is seen. A body whose name
+cannot be a ROS topic name (empty, or with a ``-`` or space in it) is skipped,
+with one warning: rename it in Motive. Both topics keep the mocap header
+(stamp, and frame ``world`` by default). ``child_frame_id`` is the rigid-body
+name.
 
 It also broadcasts the TF ``<header frame> -> <name>`` (``world -> herover_1``)
 at the same pose, so the odom's ``child_frame_id`` is a TF frame
@@ -43,6 +45,7 @@ import math
 import rclpy
 from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry
+from rclpy.exceptions import InvalidTopicNameException
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -193,22 +196,33 @@ class PoseFilterNode(Node):
             qos
         )
 
-        # One _Body per named pose, created lazily as names are seen.
+        # One _Body per named pose, created lazily as names are seen; None for
+        # a name that cannot be a topic name.
         self.bodies = {}
 
     def _get_body(self, name):
-        body = self.bodies.get(name)
-        if body is None:
-            pose_pub = None
-            if self.publish_pose:
-                pose_pub = self.create_publisher(PoseStamped, f'/{name}/pose', 10)
+        """The _Body of ``name``, created the first time; None to skip the name."""
+        if name in self.bodies:
+            return self.bodies[name]
+        try:
+            # First: it checks the name, before anything else is created.
             odom_pub = self.create_publisher(Odometry, f'/{name}/odom', 10)
-            body = _Body(pose_pub, odom_pub, TwistEstimator(self.velocity_tau, self.max_gap))
-            self.bodies[name] = body
-            topics = f'/{name}/pose and /{name}/odom' if self.publish_pose else f'/{name}/odom'
-            if self.tf_broadcaster is not None:
-                topics += f', TF frame {name}'
-            self.get_logger().info(f'Publishing "{name}" on {topics}')
+        except InvalidTopicNameException:
+            what = f'rigid body "{name}"' if name else 'a rigid body with no name'
+            self.get_logger().warning(
+                f'Skipping {what} on /poses: not a valid ROS topic name. Rename it in '
+                'Motive (letters, digits and _, not starting with a digit)')
+            self.bodies[name] = None
+            return None
+        pose_pub = None
+        if self.publish_pose:
+            pose_pub = self.create_publisher(PoseStamped, f'/{name}/pose', 10)
+        body = _Body(pose_pub, odom_pub, TwistEstimator(self.velocity_tau, self.max_gap))
+        self.bodies[name] = body
+        topics = f'/{name}/pose and /{name}/odom' if self.publish_pose else f'/{name}/odom'
+        if self.tf_broadcaster is not None:
+            topics += f', TF frame {name}'
+        self.get_logger().info(f'Publishing "{name}" on {topics}')
         return body
 
     def callback(self, msg):
@@ -223,6 +237,8 @@ class PoseFilterNode(Node):
             if item.name.startswith(self.exclude):
                 continue
             body = self._get_body(item.name)
+            if body is None:
+                continue
 
             if body.pose_pub is not None:
                 out = PoseStamped()
