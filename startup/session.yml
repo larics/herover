@@ -2,6 +2,7 @@
 name: herover
 root: ./
 startup_window: herover
+pre_window: source "<%= ENV["HEROVER_SETUP"] %>"
 windows:
   - herover:
       layout: even-vertical

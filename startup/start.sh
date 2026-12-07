@@ -11,7 +11,8 @@
 #   bash start.sh random_4x4 wall_height:=0.5   # ... wall_height, the map's walls in m
 #
 # hero_sim must be built in the same workspace: its maps, octomap.launch.py and
-# sim.rviz are used as they are (its simulator is not started).
+# sim.rviz are used as they are (its simulator is not started). Run this with
+# the workspace sourced; every pane sources its install/setup.bash again.
 #
 # The bridge sends every cmd_vel to the robots: put them on blocks or give
 # them room first. Stop it with: tmux kill-session -t herover
@@ -80,6 +81,20 @@ if [ -z "$map" ]; then
 fi
 wall_height=${wall_height:-${config_wall_height:-0.1}}
 
+# The workspace's setup.bash, which every pane sources first (pre_window in
+# session.yml): a tmux server that is already running gives new panes its own
+# environment, not this shell's.
+if ! herover=$(ros2 pkg prefix herover 2> /dev/null); then
+    echo "[herover] ERROR: herover not found. Build it and source install/setup.bash" >&2
+    exit 1
+fi
+setup=$(dirname "$herover")/setup.bash        # install/herover (colcon's default)
+[ -f "$setup" ] || setup=$herover/setup.bash  # install (--merge-install)
+if [ ! -f "$setup" ]; then
+    echo "[herover] ERROR: no setup.bash in or next to $herover, where herover is installed" >&2
+    exit 1
+fi
+
 if ! hero_sim=$(ros2 pkg prefix --share hero_sim 2> /dev/null); then
     echo "[herover] ERROR: hero_sim not found. Build it in this workspace and source install/setup.bash" >&2
     exit 1
@@ -109,6 +124,7 @@ printf 'sim:\n  map: "%s"\n  wall_height: %s\n' "$(realpath "$map_file")" "$wall
 
 # session.yml reads these. Not tmuxinator's key=value settings as in hero_sim:
 # those are cut at the second =, so name:=value does not survive.
+export HEROVER_SETUP=$setup
 export HEROVER_SCENARIO=$scenario
 export HEROVER_STACK_ARGS="${stack_args[*]@Q}"
 export HEROVER_RVIZ=$hero_sim/config/sim.rviz

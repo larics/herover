@@ -15,22 +15,33 @@ pytestmark = pytest.mark.skipif(shutil.which('bash') is None, reason='needs bash
 ROBOTS = 'map:\n  name: simple_maze_4x4\n  wall_height: 0.1\nrobots: []\n'
 
 STUBS = {
-    # `ros2 pkg prefix --share hero_sim` finds the fake hero_sim; a launch is only logged.
+    # `ros2 pkg prefix` finds the fake hero_sim, and herover at the path in the file
+    # herover_prefix; a launch is only logged.
     'ros2': '''
-if [ "$1" = pkg ]; then [ -d "$TREE/hero_sim" ] && echo "$TREE/hero_sim"; exit; fi
+if [ "$1" = pkg ]; then
+    case "${@: -1}" in
+        hero_sim) [ -d "$TREE/hero_sim" ] && echo "$TREE/hero_sim" ;;
+        herover) [ -f "$TREE/herover_prefix" ] && cat "$TREE/herover_prefix" ;;
+    esac
+    exit
+fi
 printf '%s\\n' ros2 "$@" >> "$TREE/log"''',
     'tmux': '[ -e "$TREE/running" ]',  # has-session
     'tmuxinator': '''
-{ echo "$@"; echo "$HEROVER_SCENARIO"; echo "$HEROVER_STACK_ARGS"; echo "$HEROVER_RVIZ"; pwd; \
-} >> "$TREE/log"''',
+{ echo "$@"; echo "$HEROVER_SETUP"; echo "$HEROVER_SCENARIO"; echo "$HEROVER_STACK_ARGS"; \
+  echo "$HEROVER_RVIZ"; pwd; } >> "$TREE/log"''',
 }
 
 
 @pytest.fixture()
 def tree(tmp_path):
-    """A copy of startup/ with a robots.yaml, a fake hero_sim, and stub commands in bin/."""
+    """A copy of startup/ with a robots.yaml, a fake hero_sim and workspace, and stub commands
+    in bin/."""
     shutil.copytree(STARTUP, tmp_path / 'startup')
-    for rel in ('hero_sim/maps/simple_maze_4x4/simple_maze_4x4.yaml',
+    (tmp_path / 'ws/install/herover').mkdir(parents=True)  # colcon's default, isolated install
+    (tmp_path / 'herover_prefix').write_text(str(tmp_path / 'ws/install/herover'))
+    for rel in ('ws/install/setup.bash',
+                'hero_sim/maps/simple_maze_4x4/simple_maze_4x4.yaml',
                 'hero_sim/maps/other/other.yaml', 'hero_sim/maps/trees.bt', 'here/mine.yaml'):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text('image: map.png\n')
@@ -75,7 +86,8 @@ def scenario(tree):
 def test_start(tree, args, map_file, wall_height, stack_args):
     code, log, err = run(tree, 'start.sh', *args)
     assert code == 0, err
-    assert log == ['start -p session.yml', str(tree / 'tmp/herover/herover_stack.yaml'),
+    assert log == ['start -p session.yml', str(tree / 'ws/install/setup.bash'),
+                   str(tree / 'tmp/herover/herover_stack.yaml'),
                    stack_args, str(tree / 'hero_sim/config/sim.rviz'), str(tree / 'startup')]
     assert scenario(tree) == {'sim': {'map': str(tree / map_file), 'wall_height': wall_height}}
 
@@ -134,6 +146,28 @@ def test_start_needs_hero_sim(tree):
     shutil.rmtree(tree / 'hero_sim')
     code, log, err = run(tree, 'start.sh')
     assert code != 0 and 'hero_sim not found' in err and log == []
+
+
+def test_start_finds_a_merged_install(tree):
+    (tree / 'herover_prefix').write_text(str(tree / 'ws/install'))  # colcon --merge-install
+    code, log, err = run(tree, 'start.sh')
+    assert code == 0, err
+    assert log[1] == str(tree / 'ws/install/setup.bash')
+
+
+@pytest.mark.parametrize('remove, message', [
+    ('herover_prefix', 'herover not found'),
+    ('ws/install/setup.bash', 'no setup.bash in or next to'),
+])
+def test_start_needs_the_workspace(tree, remove, message):
+    (tree / remove).unlink()
+    code, log, err = run(tree, 'start.sh')
+    assert code != 0 and message in err and log == []
+
+
+def test_session_sources_the_workspace():
+    session = yaml.safe_load((STARTUP / 'session.yml').read_text())
+    assert session['pre_window'] == 'source "<%= ENV["HEROVER_SETUP"] %>"'
 
 
 def test_start_refuses_when_running(tree):
