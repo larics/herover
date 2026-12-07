@@ -6,6 +6,9 @@ changing anything that crosses a board boundary.
 
 ## Layout
 
+`firmware/` is gitignored and not on GitHub: it exists only in local
+checkouts. The tests that read it skip when it is missing.
+
 | Path | What |
 |---|---|
 | `herover/cmd_vel_bridge.py` | ROS 2 node: `/<ns>/cmd_vel` Twist → UDP `CMD <id> vx vy wz` to each robot's ESP32 |

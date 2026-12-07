@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 FW = Path(__file__).parents[1] / 'firmware'
+pytestmark = pytest.mark.skipif(not FW.is_dir(), reason='firmware/ is not in this checkout')
 OPENRB_CONFIG = FW / 'herover_openrb' / 'config.h'
 
 # Robot settings that every kind of robot must agree on.

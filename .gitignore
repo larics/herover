@@ -5,6 +5,5 @@ log/
 __pycache__/
 .vscode/
 .DS_Store
-# WiFi credentials (copy of secrets.example.h)
-firmware/herover_esp32/secrets.h
-firmware/herover_esp32_direct/secrets.h
+# Firmware is kept off GitHub (it holds the WiFi secrets.h too)
+firmware/

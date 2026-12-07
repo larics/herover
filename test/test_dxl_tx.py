@@ -16,6 +16,8 @@ import pytest
 ROOT = Path(__file__).parents[1]
 HEADER_DIR = ROOT / 'firmware' / 'herover_uno'
 HARNESS = Path(__file__).parent / 'dxl_tx_host.cpp'
+pytestmark = pytest.mark.skipif(not HEADER_DIR.is_dir(),
+                                reason='firmware/ is not in this checkout')
 
 # Packets as printed in the e-manual.
 EMANUAL_WRITE = 'FF FF FD 00 01 09 00 03 74 00 00 02 00 00 CA 89'
