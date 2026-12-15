@@ -244,6 +244,7 @@ def test_unresolved_host_is_not_looked_up_or_sent_by_resend(monkeypatch):
     assert bridge.take_sent() == []
 
 
+@pytest.mark.skipif(not OPENRB_CONFIG.is_file(), reason='firmware/ is not in this checkout')
 def test_watchdog_timeout_is_many_resend_periods():
     # A few lost datagrams must not stop the robot.
     m = re.search(r'^#define\s+CMD_TIMEOUT_MS\s+(\d+)', OPENRB_CONFIG.read_text(), re.M)
