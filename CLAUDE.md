@@ -13,9 +13,11 @@ checkouts. The tests that read it skip when it is missing.
 |---|---|
 | `herover/cmd_vel_bridge.py` | ROS 2 node: `/<ns>/cmd_vel` Twist → UDP `CMD <id> vx vy wz` to each robot's ESP32 |
 | `herover/joy_teleop.py`, `launch/joy_teleop.launch.py` | Gamepad (F710) teleop: `joy` → `cmd_vel`, hold LB to drive |
+| `herover/joy_roulette.py`, `launch/joy_roulette.launch.py` | One gamepad for all robots, jumping between them by itself; no enable button; `startup/start_christmass.sh` starts it with the bridge |
 | `herover/pose_filter.py` | Mocap relay (copied from hero_mrs_control_stack): `/poses` → `/<name>/pose` + `/<name>/odom` (body-frame twist) + TF `world` → `<name>` |
 | `launch/herover.launch.py` | Bridge + pose_filter + (optional) gamepad teleop |
 | `config/motion_capture.yaml` | OptiTrack settings for `motion_capture_tracking` (copy of icuas26_finals' file) |
+| `config/christmass.yaml` | Roulette settings: robots, jump order and timing, speeds, gamepad indices |
 | `config/robots.yaml` | Robot list for the bridge (id, namespace, ESP32 host), and the map `startup/start.sh` shows |
 | `docs/` | Step-by-step build guides (motors, Uno robot, OpenRB robot) and their diagrams. They repeat `docs/reference.md` facts (pins, bauds, IDs, file names): update both |
 | `test/` | pytest for the bridge and teleop (need a sourced ROS 2: they import `rclpy`), and for the firmware copies and Uno packets (no ROS) |

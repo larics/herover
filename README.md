@@ -39,6 +39,20 @@
      --ros-args -r __ns:=/herover_1 -p speed:=0.10 -p turn:=0.5
    ```
 
+   Or play gamepad roulette: one Logitech F710 that jumps between the robots by
+   itself. Instead of steps 4 and 5:
+
+   ```bash
+   bash startup/start_christmass.sh
+   ```
+
+   Right stick moves, left stick turns, LB or RB is turbo, A swaps the robot, X
+   makes yours wiggle. There is no enable button, and a robot that gets control
+   first does some crazy moves by itself. The gamepad rumbles the number of the
+   robot you got. Robots, order, timing, speeds, crazy moves on/off:
+   `config/christmass.yaml`
+   ([details](docs/reference.md#gamepad-roulette)).
+
 ## Checks, with OptiTrack running
 
 1. You get `/poses`:

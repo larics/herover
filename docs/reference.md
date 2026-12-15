@@ -535,6 +535,81 @@ buttons are node parameters (`speed`, `turn`, `speed_turbo`, `turn_turbo`,
 another gamepad's indices with `ros2 topic echo /herover_1/joy`. In Docker
 the container needs `/dev/input` (e.g. `-v /dev:/dev`).
 
+### Gamepad roulette
+
+One F710 (back switch on **X**) for all robots. It drives one at a time, and
+control jumps to another by itself while you drive.
+
+```bash
+bash startup/start_christmass.sh                # all it needs, in tmux
+bash startup/start_christmass.sh joy_dev:=1     # another gamepad
+tmux kill-session -t herover                    # stop
+```
+
+It opens a tmux session like [`start.sh`](#start-script), with two panes: the
+gamepad driver and `joy_roulette` on top, the robot IP lookup and the bridge
+below. It starts no OptiTrack, map or RViz, so `hero_sim` is not needed. Any other
+`name:=value` goes to `herover.launch.py`, e.g. `mocap:=true`. Only one of
+`start.sh` and `start_christmass.sh` can run: the session has the same name.
+
+To stop the robot at once, press Ctrl-C in the top pane first, as
+`joy_roulette` then sends zeros. `tmux kill-session` alone ends the bridge too,
+and a moving robot then stops by its watchdog within 2 s.
+
+`ros2 launch herover joy_roulette.launch.py` starts the top pane's part alone:
+the gamepad rumbles, but without a bridge no robot moves. With another settings
+file: `roulette_config:=<file>`. To use it next to `start.sh`, start that with
+`teleop:=false`, or `joy_teleop` drives `herover_1` with the same gamepad.
+
+**There is no enable button: moving a stick moves a robot.** Every robot in the
+list can be the one, so give all of them room. After a start, or when the
+gamepad was gone for 0.5 s, nothing moves until both sticks were centred once.
+With `crazy: true` a robot also moves by itself, without a stick, when it gets
+control.
+
+| Control | Does |
+|---|---|
+| right stick | forward/back, strafe left/right |
+| left stick, left/right | turn |
+| LB or RB (hold) | turbo |
+| A | jump to another robot now; not within `swap_cooldown` of the last jump |
+| X | who am I: the robot wiggles in place (1.5 s) and the gamepad rumbles its id |
+
+Use both sticks at once to drive a curve. If the left stick does nothing, press
+the F710's MODE button: with its light on, the left stick and the D-pad are
+swapped.
+
+Settings, in `config/christmass.yaml` (after a change: Ctrl-C in the top pane,
+up arrow, Enter):
+
+| Setting | Default | What |
+|---|---|---|
+| `robots` | `[1, 2, 3, 4]` | ids from `robots.yaml` that take part, or `all` |
+| `switch: order` | `random` | `random` (never the same robot twice in a row), or `linear`: the order of `robots`, then from the start again |
+| `switch: delay`, `variation` | 14, 6 | control jumps after `delay` ± `variation` s of driving, drawn anew each time |
+| `switch: pause`, `ramp` | 0.7, 1 | the new robot stands still for `pause` s, then speeds up over `ramp` s, as the sticks are usually not centred at a jump |
+| `switch: rumble` | `true` | rumble the new robot's id |
+| `switch: crazy`, `crazy_time` | `true`, 2 | the new robot first does random moves by itself for about `crazy_time` s |
+| `switch: swap_cooldown` | 5 | s after a jump in which A does nothing |
+| `speed: normal`, `turbo` | 0.10, 0.5; 0.17, 0.8 | `drive` (m/s) and `turn` (rad/s) at full stick |
+| `gamepad` | F710 | axis and button indices, for another gamepad; `-1` switches `swap_button` (A) or `who_button` (X) off |
+
+- The time until a jump runs only while a stick is pushed.
+- **Crazy moves:** short slides in random directions and turns, at the `turbo`
+  speeds. Each is followed by its reverse, so the robot stays within about 10 cm
+  and ends about where it started (open loop: wheel slip is not corrected).
+  The sticks are ignored meanwhile; `pause` and `ramp` follow. The first robot
+  after a start does none.
+- At a jump the old robot gets zeros for 0.5 s, and the terminal prints the new
+  robot's name.
+- **Rumble:** the gamepad's own vibration motors, as many times as the robot's
+  id. `joy_roulette` publishes `JoyFeedback` on `/joy_roulette/joy/set_feedback`
+  and `joy_node` plays it. Nothing to feel? Press the F710's VIBRATION button,
+  which switches it on and off. In Docker, `joy_node` needs write access to
+  `/dev/input`.
+- While no robot moves it sends nothing, so it does not override other
+  `cmd_vel` publishers.
+
 ### Mocap pose and odom
 
 `pose_filter` is the hero_mrs_control_stack node of the same name, copied

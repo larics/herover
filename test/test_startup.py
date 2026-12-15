@@ -190,3 +190,44 @@ def test_stack_starts_when_robots_are_missing(tree):
     (tree / 'scripts' / 'update_robot_ips.sh').write_text('#!/bin/bash\nexit 1\n')
     code, log, err = run(tree, '_stack.sh')
     assert code == 0 and log[:2] == ['ros2', 'launch'] and 'not every robot was found' in err
+
+
+@pytest.mark.parametrize('args, joy_args, stack_args', [
+    ([], '', "'teleop:=false' 'mocap:=false'"),
+    (['joy_dev:=1', 'mocap:=true'], "'joy_dev:=1'",
+     "'teleop:=false' 'mocap:=false' 'mocap:=true'"),
+])
+def test_christmass(tree, args, joy_args, stack_args):
+    shutil.rmtree(tree / 'hero_sim')  # not needed
+    (tree / 'bin' / 'tmuxinator').write_text(
+        '#!/bin/bash\nprintf "%s\\n" "$*" "$HEROVER_SETUP" "$HEROVER_JOY_ARGS" '
+        '"$HEROVER_STACK_ARGS" "$PWD" >> "$TREE/log"\n')
+    code, log, err = run(tree, 'start_christmass.sh', *args)
+    assert code == 0, err
+    assert log == ['start -p christmass_session.yml', str(tree / 'ws/install/setup.bash'),
+                   joy_args, stack_args, str(tree / 'startup')]
+
+
+@pytest.mark.parametrize('args, message', [
+    (['teleop:=true'], 'same gamepad'),
+    (['other'], 'not a name:=value argument: other'),
+])
+def test_christmass_errors(tree, args, message):
+    code, log, err = run(tree, 'start_christmass.sh', *args)
+    assert code != 0 and message in err and log == []
+
+
+def test_christmass_needs_the_workspace(tree):
+    (tree / 'herover_prefix').unlink()
+    code, log, err = run(tree, 'start_christmass.sh')
+    assert code != 0 and 'herover not found' in err and log == []
+
+
+def test_christmass_and_start_exclude_each_other(tree):
+    # Both check for the same session name, so it must be what both layouts use.
+    names = {yaml.safe_load((STARTUP / f).read_text())['name']
+             for f in ('session.yml', 'christmass_session.yml')}
+    assert names == {'herover'}
+    (tree / 'running').touch()
+    code, log, err = run(tree, 'start_christmass.sh')
+    assert code != 0 and 'already running' in err and log == []

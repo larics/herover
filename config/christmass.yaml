@@ -1,0 +1,34 @@
+# Settings of the gamepad roulette (bash startup/start_christmass.sh).
+# Every setting must be there; a missing, misspelled or impossible one stops
+# the start with a message that names it. Restart after a change.
+
+# Which robots take part: ids from robots.yaml, e.g. [1, 3], or all.
+# With order: linear, control goes through them in this order.
+robots: [1, 2, 3, 4]
+
+switch:
+  order: random     # random: any other robot. linear: 1-2-3-4-1-2-...
+  delay: 14.0       # s of driving before control jumps to the next robot
+  variation: 6.0    # +/- s, drawn anew for every jump (14 +/- 6 = 8 to 20 s); 0 = always delay
+  pause: 0.7        # s the new robot stands still after a jump
+  ramp: 1.0         # s it then takes to reach full speed
+  rumble: true      # the gamepad rumbles the new robot's id
+  crazy: true       # the new robot first does random crazy moves by itself, sticks ignored
+  crazy_time: 2.0   # s the crazy moves take; they stay around the spot, at turbo speed
+  swap_cooldown: 5.0  # s after a jump in which the swap button does nothing
+
+# At full stick: drive in m/s, turn in rad/s. The robots reach about 0.19 m/s
+# or 1.2 rad/s; the firmware scales faster commands down.
+speed:
+  normal: {drive: 0.10, turn: 0.5}
+  turbo: {drive: 0.17, turn: 0.8}
+
+# Indices in the joy message, for a Logitech F710 with its back switch on X.
+# Another gamepad: ros2 topic echo /joy_roulette/joy
+gamepad:
+  axis_vx: 4               # right stick, up/down
+  axis_vy: 3               # right stick, left/right
+  axis_wz: 0               # left stick, left/right
+  turbo_buttons: [4, 5]    # LB, RB: hold either one
+  swap_button: 0           # A: jump to another robot now; -1 = no such button
+  who_button: 2            # X: the robot wiggles and its id is rumbled again; -1 = none

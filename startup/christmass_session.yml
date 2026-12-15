@@ -1,0 +1,13 @@
+# tmuxinator layout for the gamepad roulette. Run via start_christmass.sh, which
+# sets the variables. The session has the name of session.yml's on purpose:
+# start.sh and start_christmass.sh each refuse to start while the other runs.
+name: herover
+root: ./
+startup_window: christmass
+pre_window: source "<%= ENV["HEROVER_SETUP"] %>"
+windows:
+  - christmass:
+      layout: even-vertical
+      panes:
+        - ros2 launch herover joy_roulette.launch.py <%= ENV["HEROVER_JOY_ARGS"] %>
+        - bash _stack.sh <%= ENV["HEROVER_STACK_ARGS"] %>

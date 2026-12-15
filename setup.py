@@ -30,6 +30,7 @@ setup(
     entry_points={
         'console_scripts': [
             'cmd_vel_bridge = herover.cmd_vel_bridge:main',
+            'joy_roulette = herover.joy_roulette:main',
             'joy_teleop = herover.joy_teleop:main',
             'pose_filter = herover.pose_filter:main',
         ],
