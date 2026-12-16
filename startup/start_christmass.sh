@@ -7,12 +7,14 @@
 #   bash start_christmass.sh joy_dev:=1     # another gamepad
 #   bash start_christmass.sh mocap:=true    # any other name:=value goes to herover.launch.py
 #
+# Sound while the robots go crazy: scripts/christmass_music.py, on the laptop.
+#
 # No OptiTrack, map or RViz, so hero_sim is not needed. Run this with the
 # workspace sourced.
 #
 # There is no enable button: moving a stick moves a robot, and with crazy: true
-# a robot also moves by itself when it gets control. Put the robots on blocks
-# or give all of them room first. To stop: Ctrl-C in the top pane stops
+# all robots also move by themselves at every jump. Put the robots on blocks or
+# give all of them room first. To stop: Ctrl-C in the top pane stops
 # the robot, then: tmux kill-session -t herover
 set -e
 

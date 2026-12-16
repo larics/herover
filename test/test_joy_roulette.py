@@ -9,7 +9,7 @@ import yaml
 
 from herover.cmd_vel_bridge import load_robots
 from herover.joy_roulette import (
-    JoyRoulette, Roulette, crazy_moves, load_settings, select_robots, twist_from_joy,
+    STILL, JoyRoulette, Roulette, crazy_moves, load_settings, select_robots, twist_from_joy,
     wiggle_moves)
 
 CONFIG = Path(__file__).parents[1] / 'config'
@@ -24,7 +24,8 @@ def settings(**switch):
         'robots': [1, 2, 3, 4],
         'switch': {'order': 'random', 'delay': 14.0, 'variation': 6.0,
                    'pause': 0.2, 'ramp': 0.0, 'rumble': True, 'crazy': False,
-                   'crazy_time': 2.0, 'swap_cooldown': 5.0, **switch},
+                   'crazy_time': 5.0, 'crazy_reach': 0.25,
+                   'swap_cooldown': 5.0, **switch},
         'speed': {'normal': {'drive': 0.10, 'turn': 0.5}, 'turbo': {'drive': 0.17, 'turn': 0.8}},
         'gamepad': {'axis_vx': 4, 'axis_vy': 3, 'axis_wz': 0, 'turbo_buttons': [LB, RB],
                     'swap_button': A, 'who_button': X},
@@ -185,6 +186,8 @@ class OfflineRoulette(JoyRoulette):
         self.setup(settings(**switch), robots)
         self.pubs = [MagicMock() for _ in robots]
         self.feedback_pub = MagicMock()
+        self.music_sock.close()
+        self.music_sock = MagicMock()
         self.log = MagicMock()
         if centre:
             self.sticks({})
@@ -215,6 +218,9 @@ class OfflineRoulette(JoyRoulette):
                 m = call.args[0]
                 out[i] = (m.linear.x, m.linear.y, m.angular.z)
         return out
+
+    def music_sent(self):
+        return [c.args[0] for c in self.music_sock.sendto.call_args_list]
 
     def rumbles(self):
         return [c.args[0].intensity for c in self.feedback_pub.publish.call_args_list]
@@ -279,12 +285,12 @@ def test_jump_stops_the_old_robot_and_only_one_moves():
     assert jumped > 5
 
 
-@pytest.mark.parametrize('rumble, expected', [(True, [1.0, 0.0] * 3), (False, [])])
-def test_rumbles_the_robot_id(rumble, expected):
-    node = OfflineRoulette([ROBOTS[2]], rumble=rumble)
-    for _ in range(100):
-        node.take()
-    assert node.rumbles() == expected
+@pytest.mark.parametrize('rumble, expected', [(True, [1.0, 0.0]), (False, [])])
+def test_one_buzz_whichever_robot_gets_control(rumble, expected):
+    for robot in ROBOTS:
+        node = OfflineRoulette([robot], rumble=rumble)
+        run(node, 100)
+        assert node.rumbles() == expected
 
 
 def test_exit_stops_robots_that_may_move():
@@ -301,9 +307,14 @@ def test_exit_stops_robots_that_may_move():
 # Buttons and the robot's own moves
 
 def end_pose(moves):
-    """Where a robot ends that starts at (0, 0, 0) and does these body twists."""
+    """Where a robot ends that starts at (0, 0, 0) and does these body twists.
+
+    As driven: the firmware scales a twist down when a wheel would pass 0.186 m/s.
+    """
     x = y = yaw = 0.0
     for vx, vy, wz in moves:
+        scale = min(1.0, 0.186 / max(1e-9, abs(vx) + abs(vy) + 0.161 * abs(wz)))
+        vx, vy, wz = vx * scale, vy * scale, wz * scale
         mid = yaw + wz * DT / 2
         x += (vx * math.cos(mid) - vy * math.sin(mid)) * DT
         y += (vx * math.sin(mid) + vy * math.cos(mid)) * DT
@@ -315,18 +326,46 @@ def run(node, ticks):
     return [node.take() for _ in range(ticks)]
 
 
-@pytest.mark.parametrize('duration', [0.5, 2.0, 5.0])
-def test_crazy_moves_are_random_bounded_and_end_where_they_started(duration):
-    seen = set()
-    for seed in range(50):
-        moves = crazy_moves(duration, 0.17, 0.8, DT, random.Random(seed))
-        assert len(moves) * DT == pytest.approx(duration, abs=0.35)
+@pytest.mark.parametrize('drive', [0.10, 0.17, 0.4])  # 0.4: more than the robots can do
+@pytest.mark.parametrize('duration', [0.0, 0.5, 2.0, 5.0, 10.0])
+@pytest.mark.parametrize('reach', [0.1, 0.25, 0.6])
+def test_crazy_moves_stay_within_reach_and_end_where_they_started(reach, duration, drive):
+    for seed in range(40):
+        moves = crazy_moves(duration, drive, 0.8, reach, DT, random.Random(seed))
+        assert len(moves) == round(duration / DT)
         assert end_pose(moves) == pytest.approx((0.0, 0.0, 0.0), abs=1e-9)
-        for i in range(len(moves)):  # never far from the spot
-            assert math.hypot(*end_pose(moves[:i])[:2]) < 0.10
-        assert all(math.hypot(vx, vy) <= 0.17 + 1e-9 and abs(wz) <= 0.8 for vx, vy, wz in moves)
-        seen.add(tuple(moves))
-    assert len(seen) > 20
+        assert all(math.hypot(*end_pose(moves[:i])[:2]) <= reach + 1e-9
+                   for i in range(len(moves)))
+        assert all(math.hypot(vx, vy) <= drive + 1e-9 and abs(wz) <= 0.8 for vx, vy, wz in moves)
+
+
+@pytest.mark.parametrize('drive, reach', [(0.0, 0.25), (0.17, 0.0)])
+def test_crazy_moves_without_sliding(drive, reach):
+    for seed in range(40):
+        moves = crazy_moves(5.0, drive, 0.8, reach, DT, random.Random(seed))
+        assert all(math.hypot(*end_pose(moves[:i])[:2]) < 0.02 for i in range(len(moves)))
+
+
+def test_crazy_moves_are_mostly_slides():
+    moves = [m for seed in range(40)
+             for m in crazy_moves(5.0, 0.17, 0.8, 0.25, DT, random.Random(seed))]
+    assert sum(bool(vx or vy) for vx, vy, _ in moves) / len(moves) > 0.65
+
+
+def test_crazy_robots_are_busy_and_not_in_sync():
+    def switches(moves):  # the moments a robot changes what it does
+        return {i for i in range(1, len(moves)) if moves[i] != moves[i - 1]}
+
+    same = total = still = 0
+    for seed in range(40):
+        rng = random.Random(seed)
+        a, b = (crazy_moves(5.0, 0.17, 0.8, 0.25, DT, rng) for _ in range(2))
+        still += sum(t == STILL for t in a)
+        same += len(switches(a) & switches(b))
+        total += len(switches(a))
+    assert total / 40 > 10  # something new about every 0.5 s
+    assert still / (40 * len(a)) < 0.15
+    assert same / total < 0.4  # independent: they only coincide by chance
 
 
 def test_wiggle_turns_both_ways_and_ends_in_the_middle():
@@ -336,22 +375,89 @@ def test_wiggle_turns_both_ways_and_ends_in_the_middle():
     assert max(yaws) == pytest.approx(0.2) and min(yaws) == pytest.approx(-0.2)
 
 
-def test_crazy_at_a_jump_ignores_the_sticks_then_waits():
+def test_all_robots_go_crazy_at_a_jump_and_nothing_tells_which_is_next():
     node = OfflineRoulette(delay=1.0, variation=0.0, crazy=True)
-    assert run(node, 20) == [{}] * 20  # the first robot does nothing by itself
+    assert run(node, 20) == [{}] * 20  # no show for the first robot
     first = node.roulette.current
     node.sticks(PUSH)
     while node.roulette.current == first:
-        node.take()
+        out = node.take()
     new = node.roulette.current
-    ticks = len(node.moves)
-    assert 1.6 <= ticks * DT <= 2.4
-    out = run(node, ticks)
-    assert all(o[new] not in (ZERO, CURVE) for o in out) and {i for o in out for i in o} <= {
-        first, new}
-    assert all(o[first] == ZERO for o in out[:9]) and first not in out[12]
-    assert node.take() == {new: ZERO}  # the pause comes after the crazy moves
-    assert run(node, 10)[-1] == {new: CURVE}
+    show = [out] + run(node, len(node.show))
+    assert len(show) * DT == pytest.approx(0.3 + 5.0 + 0.3, abs=0.15)
+    assert all(set(o) == {0, 1, 2, 3} for o in show)  # every robot, all the time
+    assert all(set(o.values()) == {ZERO} for o in show[:6] + show[-6:])
+    for i in range(4):
+        assert end_pose([o[i] for o in show]) == pytest.approx((0.0, 0.0, 0.0), abs=1e-9)
+        assert any(o[i] != ZERO for o in show)
+    # After it only the sticks move a robot: the new one, after its pause.
+    after = run(node, 10)
+    assert all(v == ZERO for o in after[:3] for v in o.values())
+    assert after[-1][new] == CURVE
+    assert all(v == ZERO for o in after for i, v in o.items() if i != new)
+    said = ' '.join(str(c) for c in node.log.method_calls)
+    assert 'go!' in said and not any(r['namespace'] in said for r in ROBOTS)
+
+
+def test_drum_roll_then_one_buzz():
+    for seed in range(4):  # whichever robot is next
+        node = OfflineRoulette(crazy=True, swap_cooldown=0.0)
+        node.roulette.rng = random.Random(seed)
+        run(node, 20)
+        node.feedback_pub.reset_mock()
+        node.sticks({}, pressed=(A,))
+        run(node, 200)
+        rumbles = node.rumbles()
+        assert rumbles[-2:] == [1.0, 0.0] and rumbles.count(1.0) == 1
+        assert set(rumbles[:-2]) == {0.4, 0.0}
+
+
+def test_music_plays_until_the_robots_freeze():
+    node = OfflineRoulette(crazy=True, swap_cooldown=0.0)
+    run(node, 20)
+    assert node.music_sent() == []
+    node.sticks({}, pressed=(A,))
+    assert node.music_sent() == [b'PLAY 5.30']
+    while len(node.music_sent()) < 2:
+        node.take()
+    assert node.music_sent()[1] == b'STOP' and len(node.show) == 5  # the last freeze, 1 of 6 done
+    run(node, 100)
+    assert len(node.music_sent()) == 2
+
+
+def test_no_music_without_a_show():
+    node = OfflineRoulette(crazy=False, swap_cooldown=0.0)
+    run(node, 20)
+    node.sticks({}, pressed=(A,))
+    run(node, 20)
+    node.stop_on_exit()
+    assert node.music_sent() == []
+
+
+@pytest.mark.parametrize('how', ['exit', 'gamepad lost'])
+def test_music_stops_when_the_show_is_cut_short(how):
+    node = OfflineRoulette(crazy=True, swap_cooldown=0.0)
+    run(node, 20)
+    node.sticks({}, pressed=(A,))
+    run(node, 20)
+    if how == 'exit':
+        node.stop_on_exit()
+    else:
+        node.last_joy -= 1.0
+        node.take_quiet()
+    assert node.music_sent()[1:] == [b'STOP']
+
+
+def test_buttons_wait_until_the_show_is_over():
+    node = OfflineRoulette(order='linear', crazy=True, swap_cooldown=0.0)
+    node.take()
+    node.sticks({}, pressed=(A,))
+    run(node, 20)
+    left = len(node.show)
+    for button in (A, X):
+        node.sticks({})
+        node.sticks({}, pressed=(button,))
+    assert node.roulette.current == 1 and len(node.show) == left
 
 
 def test_swap_button_jumps_once_per_press_and_has_a_cooldown():
@@ -387,7 +493,7 @@ def test_swap_with_one_robot_does_nothing():
     assert run(node, 10) == [{}] * 10 and node.roulette.current == 0
 
 
-def test_who_button_wiggles_and_rumbles_the_id_again():
+def test_who_button_gives_the_robot_away():
     node = OfflineRoulette([ROBOTS[2]])
     run(node, 60)
     node.feedback_pub.reset_mock()
@@ -416,11 +522,11 @@ def test_buttons_do_nothing_until_the_sticks_were_centred():
     assert node.take() == {} and node.roulette.current == robot
 
 
-def test_lost_gamepad_ends_the_crazy_moves():
+def test_lost_gamepad_ends_the_show():
     node = OfflineRoulette(swap_cooldown=0.0, crazy=True)
     node.take()
     node.sticks({}, pressed=(A,))
     run(node, 5)
     node.last_joy -= 1.0
-    assert node.take_quiet() == {node.roulette.current: ZERO}
-    assert not node.moves
+    assert node.take_quiet() == {i: ZERO for i in range(4)}
+    assert not node.show

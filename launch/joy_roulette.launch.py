@@ -6,8 +6,8 @@
 Robots, order, timing and speeds: config/christmass.yaml. Controls:
 herover/joy_roulette.py. This does not start the cmd_vel_bridge;
 startup/start_christmass.sh starts both.
-There is no enable button, and every robot in the list can start moving, with
-crazy: true also by itself: give all of them room.
+There is no enable button, and with crazy: true all robots in the list also move
+by themselves: give all of them room.
 """
 
 import os

@@ -46,11 +46,11 @@
    bash startup/start_christmass.sh
    ```
 
-   Right stick moves, left stick turns, LB or RB is turbo, A swaps the robot, X
-   makes yours wiggle. There is no enable button, and a robot that gets control
-   first does some crazy moves by itself. The gamepad rumbles the number of the
-   robot you got. Robots, order, timing, speeds, crazy moves on/off:
-   `config/christmass.yaml`
+   Right stick moves, left stick turns, LB or RB is turbo, A swaps the robot.
+   There is no enable button, and at every swap **all** robots go crazy by
+   themselves for a few seconds. Then find out which one is yours (X gives it
+   away). Robots, order, timing, speeds, craziness: `config/christmass.yaml`.
+   Sound meanwhile, on the laptop: `python3 scripts/christmass_music.py`
    ([details](docs/reference.md#gamepad-roulette)).
 
 ## Checks, with OptiTrack running

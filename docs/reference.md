@@ -564,8 +564,8 @@ file: `roulette_config:=<file>`. To use it next to `start.sh`, start that with
 **There is no enable button: moving a stick moves a robot.** Every robot in the
 list can be the one, so give all of them room. After a start, or when the
 gamepad was gone for 0.5 s, nothing moves until both sticks were centred once.
-With `crazy: true` a robot also moves by itself, without a stick, when it gets
-control.
+With `crazy: true` **all** robots in the list also move by themselves, without
+a stick, every time control jumps.
 
 | Control | Does |
 |---|---|
@@ -573,7 +573,7 @@ control.
 | left stick, left/right | turn |
 | LB or RB (hold) | turbo |
 | A | jump to another robot now; not within `swap_cooldown` of the last jump |
-| X | who am I: the robot wiggles in place (1.5 s) and the gamepad rumbles its id |
+| X | who am I: gives it away. The robot wiggles in place (1.5 s), the gamepad rumbles its id and the terminal prints its name |
 
 Use both sticks at once to drive a curve. If the left stick does nothing, press
 the F710's MODE button: with its light on, the left stick and the D-pad are
@@ -582,31 +582,51 @@ swapped.
 Settings, in `config/christmass.yaml` (after a change: Ctrl-C in the top pane,
 up arrow, Enter):
 
-| Setting | Default | What |
+| Setting | In the repo | What |
 |---|---|---|
 | `robots` | `[1, 2, 3, 4]` | ids from `robots.yaml` that take part, or `all` |
 | `switch: order` | `random` | `random` (never the same robot twice in a row), or `linear`: the order of `robots`, then from the start again |
-| `switch: delay`, `variation` | 14, 6 | control jumps after `delay` ± `variation` s of driving, drawn anew each time |
+| `switch: delay`, `variation` | 5, 2 | control jumps after `delay` ± `variation` s of driving, drawn anew each time |
 | `switch: pause`, `ramp` | 0.7, 1 | the new robot stands still for `pause` s, then speeds up over `ramp` s, as the sticks are usually not centred at a jump |
-| `switch: rumble` | `true` | rumble the new robot's id |
-| `switch: crazy`, `crazy_time` | `true`, 2 | the new robot first does random moves by itself for about `crazy_time` s |
-| `switch: swap_cooldown` | 5 | s after a jump in which A does nothing |
-| `speed: normal`, `turbo` | 0.10, 0.5; 0.17, 0.8 | `drive` (m/s) and `turn` (rad/s) at full stick |
+| `switch: rumble` | `true` | drum roll during the show, one buzz when the sticks work again |
+| `switch: crazy`, `crazy_time` | `true`, 5 | at a jump all robots go crazy for `crazy_time` s |
+| `switch: crazy_reach` | 0.35 | m a robot may get away from its spot meanwhile |
+| `switch: swap_cooldown` | 2 | s after a jump in which A does nothing |
+| `speed: normal`, `turbo` | 0.17, 0.75; 0.19, 1.1 | `drive` (m/s) and `turn` (rad/s) at full stick |
 | `gamepad` | F710 | axis and button indices, for another gamepad; `-1` switches `swap_button` (A) or `who_button` (X) off |
 
 - The time until a jump runs only while a stick is pushed.
-- **Crazy moves:** short slides in random directions and turns, at the `turbo`
-  speeds. Each is followed by its reverse, so the robot stays within about 10 cm
-  and ends about where it started (open loop: wheel slip is not corrected).
-  The sticks are ignored meanwhile; `pause` and `ramp` follow. The first robot
-  after a start does none.
-- At a jump the old robot gets zeros for 0.5 s, and the terminal prints the new
-  robot's name.
-- **Rumble:** the gamepad's own vibration motors, as many times as the robot's
-  id. `joy_roulette` publishes `JoyFeedback` on `/joy_roulette/joy/set_feedback`
-  and `joy_node` plays it. Nothing to feel? Press the F710's VIBRATION button,
-  which switches it on and off. In Docker, `joy_node` needs write access to
-  `/dev/input`.
+- **Nobody is told which robot is next:** the robot that moves is the one. At a
+  jump the gamepad buzzes once and the terminal says `go!`, without a name. X
+  tells; `who_button: -1` switches that off. The bridge's pane still counts the
+  commands it sent to each robot, every 5 s.
+- **The show** (`crazy: true`): all robots stop, go crazy, and stop again; the
+  sticks, A and X are ignored meanwhile. Each robot does its own random moves at
+  the `turbo` speeds, not in sync with the others: mostly slides, also while
+  turning, and some turns and shakes. Every move is undone, often only after
+  others in between, so a robot stays within `crazy_reach` of its spot and ends
+  about where it started. That is open loop: it does not see walls or other
+  robots, and wheel slip is not corrected. Keep `crazy_reach` clear all around
+  each robot, twice that between two of them. `pause` and `ramp` follow. There is no show for the first robot
+  after a start.
+- **Sound:** `scripts/christmass_music.py` plays `sounds/r2d2_frying.mp3` while
+  the robots go crazy and cuts it when they freeze. Run it on the laptop, not in
+  the container, in a terminal of its own; it needs `ffplay` (ffmpeg):
+
+  ```bash
+  python3 scripts/christmass_music.py          # play along with the game
+  python3 scripts/christmass_music.py --try    # hear 5 s of it now
+  python3 scripts/christmass_music.py ~/Music/song.mp3 --start 50   # another file, from 50 s
+  ```
+
+  Every show starts it at `--start` s; `--volume` is 0 to 100. `joy_roulette`
+  sends `PLAY <seconds>` and `STOP` as UDP to `127.0.0.1:5006`, which reaches the
+  laptop from a container with `--network host`. Without the script the game is
+  just silent.
+- **Rumble:** the gamepad's own vibration motors. `joy_roulette` publishes
+  `JoyFeedback` on `/joy_roulette/joy/set_feedback` and `joy_node` plays it.
+  Nothing to feel? Press the F710's VIBRATION button, which switches it on and
+  off. In Docker, `joy_node` needs write access to `/dev/input`.
 - While no robot moves it sends nothing, so it does not override other
   `cmd_vel` publishers.
 

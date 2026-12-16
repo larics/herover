@@ -17,6 +17,7 @@ checkouts. The tests that read it skip when it is missing.
 | `herover/pose_filter.py` | Mocap relay (copied from hero_mrs_control_stack): `/poses` → `/<name>/pose` + `/<name>/odom` (body-frame twist) + TF `world` → `<name>` |
 | `launch/herover.launch.py` | Bridge + pose_filter + (optional) gamepad teleop |
 | `config/motion_capture.yaml` | OptiTrack settings for `motion_capture_tracking` (copy of icuas26_finals' file) |
+| `scripts/christmass_music.py` | Plays `sounds/r2d2_frying.mp3` on the laptop (not in the container) during the roulette's show; `PLAY`/`STOP` over UDP 127.0.0.1:5006 |
 | `config/christmass.yaml` | Roulette settings: robots, jump order and timing, speeds, gamepad indices |
 | `config/robots.yaml` | Robot list for the bridge (id, namespace, ESP32 host), and the map `startup/start.sh` shows |
 | `docs/` | Step-by-step build guides (motors, Uno robot, OpenRB robot) and their diagrams. They repeat `docs/reference.md` facts (pins, bauds, IDs, file names): update both |

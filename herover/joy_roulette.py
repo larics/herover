@@ -16,14 +16,21 @@ the gamepad was gone, must the sticks be centred once first, also for A and X.
 The robots, the order and timing of the jumps and the speeds are in
 ``config/christmass.yaml`` (parameter ``roulette_config``). The time until
 the next jump runs only while a stick is pushed, so a jump always happens
-mid-drive. At a jump the old robot gets zeros, the gamepad rumbles as many
-times as the new robot's id, and the new robot waits and then speeds up
-gently: the sticks are usually not centred at that moment. With ``crazy`` set it
-first does a few random moves by itself, sticks ignored.
+mid-drive. The old robot stops, and the new one waits and then speeds up
+gently: the sticks are usually not centred at that moment.
 
-The robot that has control gets a Twist on ``/<namespace>/cmd_vel`` at
+The driver is never told which robot is next, only by one buzz that control
+has changed: the robot that moves is the one. X tells, for those who give up
+(``who_button: -1`` switches it off).
+
+With ``crazy`` set, a jump is a show, and the sticks are ignored until it is
+over: all robots stop, go crazy by themselves for ``crazy_time`` s, each in its
+own random way, while the gamepad plays a drum roll, and stop again.
+``scripts/christmass_music.py``, if it runs, plays a song meanwhile.
+
+A robot gets a Twist on ``/<namespace>/cmd_vel`` at
 ``RATE_HZ`` while it moves, then zeros for ``STOP_REPEAT_S``, then
-nothing. The other robots get nothing. Their namespaces come from the bridge's
+nothing. The robots' namespaces come from the bridge's
 ``robots.yaml`` (parameter ``config_file``).
 """
 
@@ -31,6 +38,7 @@ import math
 import os
 import random
 import signal
+import socket
 import time
 from collections import deque
 
@@ -47,9 +55,12 @@ from herover.cmd_vel_bridge import load_robots
 RATE_HZ = 20.0
 JOY_TIMEOUT_S = 0.5   # no joy message for this long: the gamepad is gone
 STOP_REPEAT_S = 0.5   # zeros are repeated, so a stop does not depend on one message
-BUZZ_S = 0.2          # length of one rumble, and of the gap after it
-MOVE_S = 0.35         # about the length of one crazy move, and of its reverse
+BUZZ_S = 0.2          # length of one buzz, and of the gap after it
+DRUM = 0.4            # strength of the drum roll, 0 to 1
 WIGGLE_S = 0.25       # a wiggle's turn from the middle to one side
+BEAT_S = 0.3          # everyone stands still before and after the craziness
+STILL = (0.0, 0.0, 0.0)
+MUSIC_ADDR = ('127.0.0.1', 5006)  # PORT in scripts/christmass_music.py
 
 
 def _number(v):
@@ -100,7 +111,8 @@ SETTINGS = {
     'switch': {
         'order': _order, 'delay': _number, 'variation': _number,
         'pause': _number, 'ramp': _number, 'rumble': _bool,
-        'crazy': _bool, 'crazy_time': _number, 'swap_cooldown': _number,
+        'crazy': _bool, 'crazy_time': _number, 'crazy_reach': _number,
+        'swap_cooldown': _number,
     },
     'speed': {
         'normal': {'drive': _number, 'turn': _number},
@@ -167,26 +179,55 @@ def twist_from_joy(axes, buttons, gamepad, speed):
             axis('axis_wz') * top['turn'])
 
 
-def crazy_moves(duration, drive, turn, dt, rng=random):
-    """Random moves as one ``(vx, vy, wz)`` per ``dt``, about ``duration`` s in all.
+def _fit(drive, turn, reach, dt, rng, nested):
+    """One random move and its reverse, with other fits in between if ``nested``.
 
-    Slides in a random direction and turns, in alternation, at ``drive`` m/s
-    and ``turn`` rad/s. Each is followed by its exact reverse, so the robot
-    ends about where it started.
+    All of it stays within ``reach`` m of where it starts.
     """
-    pairs = max(1, round(duration / (2 * MOVE_S)))
-    ticks = round(duration / (2 * pairs) / dt)
-    slide = rng.random() < 0.5
-    moves = []
-    for _ in range(pairs):
-        if slide:
-            a = rng.uniform(-math.pi, math.pi)
-            move = (drive * math.cos(a), drive * math.sin(a), 0.0)
+    a = rng.uniform(-math.pi, math.pi)
+    slide = (drive * math.cos(a), drive * math.sin(a), 0.0)
+    spin = (0.0, 0.0, rng.choice((-turn, turn)))
+    kind = rng.choices(('slide', 'both', 'turn', 'shake'), weights=(5, 3, 1, 1))[0]
+
+    if kind == 'shake':
+        move, seconds = rng.choice((slide, spin)), rng.uniform(0.1, 0.15)
+    elif kind == 'turn':
+        move, seconds = spin, rng.uniform(0.2, 0.7)
+    else:
+        move = slide if kind == 'slide' else slide[:2] + spin[2:]
+        seconds = rng.uniform(0.3, 0.8) * reach / drive if drive > 0.0 else 0.0
+    n = int(seconds / dt)
+    if move is not spin:
+        n = min(n, int(reach / drive / dt)) if drive > 0.0 else 0
+        reach -= n * dt * drive
+    n = max(n, 1)
+    undo = tuple(-v for v in move)
+    if kind == 'shake':
+        return ([move] * n + [undo] * n) * rng.randint(2, 4)
+    between = []
+    for _ in range(rng.randint(0, 2) if nested else 0):
+        between += _fit(drive, turn, reach, dt, rng, nested=False)
+    return [move] * n + between + [undo] * n
+
+
+def crazy_moves(seconds, drive, turn, reach, dt, rng=random):
+    """One robot going crazy: random body twists ``(vx, vy, wz)``, one per ``dt``.
+
+    Mostly slides, also while turning, and some turns and shakes, at ``drive``
+    m/s and ``turn`` rad/s. Every move is undone, but often only after other
+    moves in between. So it looks like it has lost it, and still stays within
+    about ``reach`` m of its spot and ends about where it started.
+    """
+    total = round(seconds / dt)
+    moves = [STILL] * min(total, rng.randint(0, round(0.3 / dt)))  # not all start at once
+    misses = 0
+    while misses < 20:  # near the end only a short fit still fits
+        fit = _fit(drive, turn, reach, dt, rng, nested=True)
+        if len(moves) + len(fit) <= total:
+            moves += fit
         else:
-            move = (0.0, 0.0, rng.choice((-turn, turn)))
-        slide = not slide
-        moves += [move] * ticks + [tuple(-v for v in move)] * ticks
-    return moves
+            misses += 1
+    return moves + [STILL] * (total - len(moves))
 
 
 def wiggle_moves(turn, dt):
@@ -266,6 +307,7 @@ class JoyRoulette(Node):
         self.rumble = switch.pop('rumble')
         crazy, crazy_time = switch.pop('crazy'), switch.pop('crazy_time')
         self.crazy_time = crazy_time if crazy else None
+        self.crazy_reach = switch.pop('crazy_reach')
         self.swap_cooldown = switch.pop('swap_cooldown')
         self.robots = robots
         self.roulette = Roulette(len(robots), **switch)
@@ -275,11 +317,15 @@ class JoyRoulette(Node):
         self.last_joy = None   # time.monotonic() of the latest joy message; None = no gamepad
         self.centred = False   # sticks seen centred since the gamepad appeared
         self.held = None       # buttons held in the latest joy message; None = no gamepad
-        self.moves = deque()   # twists the robot does by itself in the coming ticks
+        self.show = deque()    # moves without sticks: per tick, each robot's twist or None
+        self.music_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.music = False    # the song was told to play
+        self.beat_ticks = round(BEAT_S / self.dt)
+        self.go = False       # control has changed, and the driver was not told yet
         self.cooldown = 0.0    # s until the swap button works again
         self.zeros_left = [0] * len(robots)  # zero Twists still to send, per robot
-        self.buzz = deque()    # rumble on/off for the coming ticks
-        self.buzzing = False
+        self.buzz = deque()    # rumble strength for the coming ticks
+        self.buzzing = 0.0
 
     def on_joy(self, msg):
         self.last_joy = time.monotonic()
@@ -303,60 +349,80 @@ class JoyRoulette(Node):
                 self.who_am_i()
 
     def swap(self):
-        if len(self.robots) < 2:
+        if len(self.robots) < 2 or self.show:
             return
         if self.cooldown > 0.0:
             self.get_logger().info(f'swap: wait {self.cooldown:.1f} s')
             return
         self.roulette.jump()
-        self.take_control(show=True)
+        self.take_control(crazy=True)
 
     def who_am_i(self):
-        if self.moves:  # already moving by itself
+        if self.show:
             return
-        self.moves.extend(wiggle_moves(self.speed['turbo']['turn'], self.dt))
-        self.announce()
+        robot = self.robots[self.roulette.current]
+        self.show.extend(
+            [twist if r is robot else None for r in self.robots]
+            for twist in wiggle_moves(self.speed['turbo']['turn'], self.dt))
+        self.get_logger().info(f'you are driving {robot["namespace"]}')
+        self.buzz_times(robot['id'])
 
     def tick(self):
         if self.last_joy is not None and time.monotonic() - self.last_joy >= JOY_TIMEOUT_S:
             self.get_logger().warning(f'no joy messages for {JOY_TIMEOUT_S}s: stopping')
             self.last_joy = self.cmd = self.held = None
             self.centred = False
-            self.moves.clear()
-        self.cooldown = max(0.0, self.cooldown - self.dt)
+            self.show.clear()
+            self.buzz.clear()
 
         if self.last_joy is None:
             self.get_logger().info('waiting for the gamepad', throttle_duration_sec=10.0)
-        elif not self.moves:  # the roulette's clock stands still during those
-            first = self.roulette.current is None
-            if self.roulette.advance(self.dt, self.cmd is not None):
-                self.take_control(show=not first)
+        else:
+            if not self.show:  # time stands still during a show
+                self.cooldown = max(0.0, self.cooldown - self.dt)
+                first = self.roulette.current is None
+                if self.roulette.advance(self.dt, self.cmd is not None):
+                    self.take_control(crazy=not first)
+            if self.go and not self.show:
+                self.go = False
+                self.get_logger().info('>>> go! which one is yours? <<<')
+                self.buzz_times(1)
 
-        driven = None
-        if self.moves or self.cmd is not None:
-            driven = self.roulette.current
-            if self.moves:
-                twist = self.moves.popleft()
-            else:
-                scale = self.roulette.scale()
-                twist = [v * scale for v in self.cmd]
-            self.publish(driven, *twist)
-            self.zeros_left[driven] = round(STOP_REPEAT_S * RATE_HZ)
-        for i, left in enumerate(self.zeros_left):
-            if i != driven and left > 0:
+        if self.music and len(self.show) <= self.beat_ticks:  # they freeze: silence
+            self.send_music(0.0)
+
+        twists = [None] * len(self.robots)
+        if self.show:
+            twists = self.show.popleft()
+        elif self.cmd is not None:
+            scale = self.roulette.scale()
+            twists[self.roulette.current] = [v * scale for v in self.cmd]
+        for i, twist in enumerate(twists):
+            if twist is not None:
+                self.publish(i, *twist)
+                self.zeros_left[i] = round(STOP_REPEAT_S * RATE_HZ)
+            elif self.zeros_left[i] > 0:
                 self.publish(i, 0.0, 0.0, 0.0)
                 self.zeros_left[i] -= 1
         self.tick_rumble()
 
-    def take_control(self, show):
-        """A robot just got control. ``show``: it may do its crazy moves."""
+    def take_control(self, crazy):
+        """A robot just got control. ``crazy``: with a show, if that is switched on."""
         self.cooldown = self.swap_cooldown
-        self.moves.clear()
-        if show and self.crazy_time is not None:
+        self.go = True
+        if crazy and self.crazy_time is not None:
             turbo = self.speed['turbo']
-            self.moves.extend(
-                crazy_moves(self.crazy_time, turbo['drive'], turbo['turn'], self.dt))
-        self.announce()
+            frames = list(zip(*(
+                crazy_moves(self.crazy_time, turbo['drive'], turbo['turn'], self.crazy_reach,
+                            self.dt)
+                for _ in self.robots)))
+            beat = [[STILL] * len(self.robots)] * self.beat_ticks
+            self.show.extend(beat + frames + beat)
+            self.send_music(len(beat + frames) * self.dt)
+            self.get_logger().info('control is changing ...')
+            if self.rumble:
+                self.buzz = deque(
+                    DRUM if i // 2 % 2 == 0 else 0.0 for i in range(len(beat + frames)))
         for r in self.robots:
             topic = f'/{r["namespace"]}/cmd_vel'
             if self.count_publishers(topic) > 1:
@@ -364,19 +430,26 @@ class JoyRoulette(Node):
                     f'something else publishes {topic} too (joy_teleop? start the stack '
                     'with teleop:=false)')
 
-    def announce(self):
-        robot = self.robots[self.roulette.current]
-        self.get_logger().info(f'>>> you are now driving {robot["namespace"]} <<<')
+    def send_music(self, seconds):
+        """Play the song for ``seconds``, 0 = stop. Nobody listens? Then no music."""
+        self.music = seconds > 0.0
+        try:
+            self.music_sock.sendto(
+                f'PLAY {seconds:.2f}'.encode() if self.music else b'STOP', MUSIC_ADDR)
+        except OSError:
+            pass
+
+    def buzz_times(self, times):
         if self.rumble:
             n = round(BUZZ_S * RATE_HZ)
-            self.buzz = deque(([True] * n + [False] * n) * robot['id'])
+            self.buzz = deque(([1.0] * n + [0.0] * n) * times)
 
     def tick_rumble(self):
-        on = self.buzz.popleft() if self.buzz else False
-        if on != self.buzzing:
-            self.buzzing = on
+        strength = self.buzz.popleft() if self.buzz else 0.0
+        if strength != self.buzzing:
+            self.buzzing = strength
             self.feedback_pub.publish(JoyFeedback(
-                type=JoyFeedback.TYPE_RUMBLE, id=0, intensity=1.0 if on else 0.0))
+                type=JoyFeedback.TYPE_RUMBLE, id=0, intensity=strength))
 
     def publish(self, i, vx, vy, wz):
         msg = Twist()
@@ -385,6 +458,8 @@ class JoyRoulette(Node):
 
     def stop_on_exit(self):
         """Send a few zeros to every robot that may still be moving (Ctrl-C mid-drive)."""
+        if self.music:
+            self.send_music(0.0)
         try:
             for i, left in enumerate(self.zeros_left):
                 for _ in range(3 if left else 0):
